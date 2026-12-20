@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#7C3704">
+  <title>ระบบขอความอนุเคราะห์อาหารว่างและอาหารกลางวัน</title>
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <script src="/assets/tw-config.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Kanit:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link href="/assets/app.css" rel="stylesheet">
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div id="app" class="min-h-screen">
+    <div class="min-h-screen flex items-center justify-center text-light-on-surface-variant gap-2">
+      <span class="material-symbols-outlined spin">progress_activity</span> กำลังโหลด...
+    </div>
+  </div>
+  <div id="modal-root"></div>
+  <div id="toast-root" class="fixed z-[70] top-4 inset-x-0 flex flex-col items-center gap-2 pointer-events-none px-4"></div>
+  <div id="loading" class="hidden fixed inset-0 z-[80] bg-light-on-surface/30 flex items-center justify-center">
+    <div class="rounded-md bg-light-surface-container-lowest px-6 py-4 shadow-lg flex items-center gap-3">
+      <span class="material-symbols-outlined spin text-light-primary">progress_activity</span>
+      <span class="font-label text-label-lg">กำลังดำเนินการ...</span>
+    </div>
+  </div>
+  <script src="/assets/print.js"></script>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+.material-symbols-outlined{display:inline-block;width:1em;height:1em;line-height:1!important;overflow:hidden;white-space:nowrap;direction:ltr;vertical-align:middle;font-size:20px;}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.fill-1{font-variation-settings:'FILL' 1}
+input[type=number]::-webkit-inner-spin-button{opacity:.6}
+.sign-canvas{touch-action:none;cursor:crosshair;aspect-ratio:3/1;width:100%;display:block}
+.drawer-open{overflow:hidden}
+.no-scrollbar::-webkit-scrollbar{display:none}
+.toast-in{animation:toastIn .22s cubic-bezier(.2,0,0,1)}
+@keyframes toastIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@media print{body *{visibility:hidden}}

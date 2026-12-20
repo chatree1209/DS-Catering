@@ -1,0 +1,16 @@
+# ตั้งค่า Cloudflare Pages (หน้าเว็บใน public/ และ API ใน functions/)
+name = "ds-catering"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "public"
+
+# ฐานข้อมูล D1 : ใส่ database_id ที่ได้จากการสร้างฐานข้อมูล ds-catering-db
+[[d1_databases]]
+binding = "DB"
+database_name = "ds-catering-db"
+database_id = "3024a0de-367b-4eef-8296-a6cdf78221f2"
+
+# ที่เก็บไฟล์ลายเซ็น R2 (ไม่บังคับ) : ถ้ายังไม่ได้เปิด R2 ระบบจะเก็บลายเซ็นใน D1 แทน
+# เมื่อเปิด R2 และสร้าง bucket ชื่อ ds-catering-files แล้ว ให้ลบเครื่องหมาย # ด้านล่างออก
+# [[r2_buckets]]
+# binding = "BUCKET"
+# bucket_name = "ds-catering-files"
