@@ -151,6 +151,12 @@ async function getConfig(env) {
   results.forEach((r) => { cfg[r.key] = r.value; });
   return cfg;
 }
+function parseLocations(cfg) {
+  try {
+    const a = JSON.parse(cfg.locations || "[]");
+    return Array.isArray(a) ? a.filter((x) => typeof x === "string" && x) : [];
+  } catch (e) { return []; }
+}
 function fileUrl(key) { return key ? "/api/file/" + key : ""; }
 function publicConfig(cfg) {
   const o = {};
@@ -265,6 +271,7 @@ async function bootstrap(c) {
   return {
     config: publicConfig(cfg),
     departments: deps.results.map((r) => r.name),
+    locations: parseLocations(cfg),
     staff: staff.results.map((s) => ({ id: s.id, name: fullName(s) })),
     types: TYPES,
     roles: ROLE_NAMES,
@@ -635,6 +642,7 @@ async function getSettings(c) {
   o.storage = c.env.BUCKET ? "R2" : "D1";
   const deps = await c.env.DB.prepare("SELECT name FROM departments ORDER BY sort, id").all();
   o.departments = deps.results.map((r) => r.name);
+  o.locations = parseLocations(cfg);
   return o;
 }
 async function saveSettings(c) {
@@ -660,6 +668,10 @@ async function saveSettings(c) {
     if (!names.length) fail("กรุณาระบุกลุ่ม/งานอย่างน้อย 1 รายการ");
     stmts.push(c.env.DB.prepare("DELETE FROM departments"));
     names.forEach((n, i) => stmts.push(c.env.DB.prepare("INSERT INTO departments (name, sort) VALUES (?, ?)").bind(n, i + 1)));
+  }
+  if (Array.isArray(d.locations)) {
+    const locs = [...new Set(d.locations.map((x) => str(x, 150)).filter(Boolean))].slice(0, 100);
+    stmts.push(c.env.DB.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('locations', ?)").bind(JSON.stringify(locs)));
   }
   if (stmts.length) await c.env.DB.batch(stmts);
   return getSettings(c);

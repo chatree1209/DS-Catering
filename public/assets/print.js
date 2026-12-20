@@ -14,7 +14,10 @@
 
   var DOTS = new Array(300).join(".");
   var CSS = "@import url('https://fonts.cdnfonts.com/css/th-sarabun-new');" +
-    "@page{size:A4;margin:12mm 15mm 10mm 25mm}" +
+    // ขอบกระดาษ 0 เพื่อไม่ให้เบราว์เซอร์พิมพ์ วันที่/ชื่อหน้า/about:blank/เลขหน้า ที่หัว-ท้ายกระดาษ แล้วเว้นขอบด้วย padding แทน
+    "@page{size:A4;margin:0}" +
+    ".page{padding:12mm 15mm 10mm 25mm}" +
+    ".rp{padding:0 15mm 0 25mm}.rp-wrap{margin:0}.rp-wrap>thead>tr>td,.rp-wrap>tfoot>tr>td,.rp-wrap>tbody>tr>td{border:0;padding:0}tr{break-inside:avoid}" +
     "*{box-sizing:border-box}html,body{margin:0;padding:0}" +
     "body{font-family:'TH Sarabun New','Sarabun',sans-serif;font-size:16pt;line-height:1.08;color:#000}" +
     ".top{position:relative;height:1.6cm;margin-bottom:4px}.garuda{position:absolute;left:0;top:0;height:1.5cm}" +
@@ -62,7 +65,10 @@
       : "var fitp=function(){};";
     var html = "<!DOCTYPE html><html lang='th'><head><meta charset='utf-8'><title>" + esc(title) + "</title>" +
       "<link href='https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap' rel='stylesheet'>" +
-      "<style>" + CSS + "</style></head><body>" + (memo ? "<div id='memo'>" + body + "</div>" : body) +
+      "<style>" + CSS + "</style></head><body>" + (memo
+        ? "<div class='page'><div id='memo'>" + body + "</div></div>"
+        // ตารางครอบ: thead/tfoot ว่างจะซ้ำทุกหน้า ใช้แทนขอบบน/ล่างของรายงานที่ยาวหลายหน้า
+        : "<div class='rp'><table class='rp-wrap'><thead><tr><td style='height:12mm'></td></tr></thead><tfoot><tr><td style='height:10mm'></td></tr></tfoot><tbody><tr><td>" + body + "</td></tr></tbody></table></div>") +
       "<scr" + "ipt>" + fit + "window.onload=function(){var go=function(){fitp();setTimeout(function(){window.print();},300);};" +
       "if(document.fonts&&document.fonts.ready){document.fonts.ready.then(function(){setTimeout(go,400);});}else{setTimeout(go,1000);}};</scr" + "ipt></body></html>";
     var w = window.open("", "_blank");
@@ -136,12 +142,12 @@
     Object.keys(byDep).sort(function (a, c) { return byDep[c].n - byDep[a].n; }).forEach(function (k, i) {
       b += "<tr><td class='c'>" + (i + 1) + "</td><td>" + esc(k) + "</td><td class='c'>" + byDep[k].n + "</td><td class='c'>" + byDep[k].p + "</td></tr>";
     });
-    b += "</table><h4>รายการคำขอ</h4><table><tr><th>ที่</th><th>เลขที่</th><th>วันที่ใช้</th><th>กิจกรรม</th><th>ผู้ขอ</th><th>คน</th><th>สถานะ</th></tr>";
+    b += "</table><h4>รายการคำขอ</h4><table><thead><tr><th>ที่</th><th>เลขที่</th><th>วันที่ใช้</th><th>กิจกรรม</th><th>ผู้ขอ</th><th>คน</th><th>สถานะ</th></tr></thead><tbody>";
     rows.slice().sort(function (a, c) { return a.date < c.date ? -1 : a.date > c.date ? 1 : 0; }).forEach(function (r, i) {
       b += "<tr><td class='c'>" + (i + 1) + "</td><td class='c'>" + esc(r.reqNo) + "</td><td class='c'>" + esc(thDate(r.date)) + "</td><td>" + esc(r.activity) +
         "</td><td>" + esc(r.requesterName) + "</td><td class='c'>" + r.total + "</td><td class='c'>" + esc(statuses[r.status] || r.status) + "</td></tr>";
     });
-    b += "</table>";
+    b += "</tbody></table>";
     open("รายงานสรุปการขอความอนุเคราะห์อาหาร", b, false);
   };
 })();

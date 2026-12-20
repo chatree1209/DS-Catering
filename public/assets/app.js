@@ -335,9 +335,12 @@
       "<div class='grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch'>" +
       "<article class='lg:col-span-7 " + CARD + " p-6 sm:p-8 flex flex-col gap-6'>" +
       "<header class='flex flex-col gap-1'><h2 class='font-headline text-headline-md'>เข้าสู่ระบบสำหรับบุคลากร</h2><p class='font-body text-body-md text-light-on-surface-variant'>ระบบจะแสดงเมนูตามบทบาทของบัญชีโดยอัตโนมัติ</p></header>" +
-      "<div class='flex flex-wrap gap-2'>" + [["badge", "ครู/บุคลากร"], ["engineering", "เจ้าหน้าที่ผู้ดำเนินการ"], ["verified_user", "รอง ผอ. / ผอ."], ["admin_panel_settings", "Admin"]].map(function (x) {
-        return "<span class='inline-flex items-center gap-1 px-3 py-1 rounded-full bg-light-surface-container border border-light-outline-variant font-label text-label-sm text-light-on-surface-variant'>" + icon(x[0], "!text-[16px] text-light-primary") + x[1] + "</span>";
-      }).join("") + "</div>" +
+      // ป้ายบทบาท 4 อัน อยู่บรรทัดเดียวเสมอ: ย่อขนาด/ซ่อนไอคอน/ใช้ชื่อสั้น ตามความกว้างการ์ด (container query)
+      "<div class='@container'><div class='flex flex-nowrap justify-between @[31rem]:justify-start gap-1 @[31rem]:gap-1.5'>" + [["badge", "ครู/บุคลากร"], ["engineering", "เจ้าหน้าที่ผู้ดำเนินการ", "เจ้าหน้าที่"], ["verified_user", "รอง ผอ. / ผอ."], ["admin_panel_settings", "Admin"]].map(function (x) {
+        var label = x[2] ? "<span class='hidden @[31rem]:inline'>" + x[1] + "</span><span class='@[31rem]:hidden'>" + x[2] + "</span>" : x[1];
+        return "<span class='inline-flex shrink-0 items-center gap-1 px-1 @xs:px-2 @[31rem]:px-2.5 py-1 rounded-full whitespace-nowrap bg-light-surface-container border border-light-outline-variant font-label text-[10px] @xs:text-[11px] @[31rem]:text-label-sm text-light-on-surface-variant'>" +
+          icon(x[0], "!hidden @sm:!inline-block !text-[15px] text-light-primary") + label + "</span>";
+      }).join("") + "</div></div>" +
       "<form id='login-form' class='flex flex-col gap-4'>" +
       field("ชื่อผู้ใช้งาน", "<div class='relative flex items-center'>" + icon("person", "absolute left-3 text-light-on-surface-variant pointer-events-none") + "<input name='username' required autocomplete='username' autocapitalize='none' class='" + INPUT + " pl-10'></div>") +
       field("รหัสผ่าน", "<div class='relative flex items-center'>" + icon("lock", "absolute left-3 text-light-on-surface-variant pointer-events-none") + "<input name='password' id='pw' type='password' required autocomplete='current-password' class='" + INPUT + " pl-10 pr-12'>" +
@@ -472,10 +475,12 @@
   };
 
   /* ---------- view: new request ---------- */
+  var OTHER_LOC = "__other__";
   VIEWS["new"] = function (r) {
     var u = user(), b = S.boot, date = r.q.get("date") || "";
     var deps = b.departments.slice();
     if (u && u.department && deps.indexOf(u.department) < 0) deps.push(u.department);
+    var locs = (b.locations || []).slice();
     var main = shell("new",
       pageHead("แบบฟอร์มขอความอนุเคราะห์อาหารว่าง และอาหารกลางวัน", "กรอกข้อมูลให้ครบถ้วน ระบบจะส่งเรื่องให้รองผู้อำนวยการกลุ่มบริหารทั่วไปและผู้อำนวยการพิจารณา",
         u ? "" : "<span class='inline-flex items-center gap-1 px-3 py-1 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm'>" + icon("person_off", "!text-[16px]") + "ผู้ใช้ทั่วไป (ไม่ต้องล็อกอิน)</span>") +
@@ -497,11 +502,14 @@
         field("สำหรับครู (คน)", input("teachers", "0", "type='number' min='0' inputmode='numeric'")) +
         field("นักเรียน (คน)", input("students", "0", "type='number' min='0' inputmode='numeric'")) +
         "<div class='flex flex-col gap-1'><span class='font-label text-label-lg'>รวมทั้งสิ้น</span><div class='min-h-[44px] px-3 rounded bg-light-surface-variant border border-light-outline-variant flex items-center justify-between'><span id='total' class='font-mono text-headline-md tabular-nums'>0</span><span class='font-label text-label-sm text-light-on-surface-variant'>คน</span></div></div></div>" +
-        "<div class='grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4'>" +
+        "<div class='grid grid-cols-1 sm:grid-cols-3 gap-4'>" +
         field("ต้องการใช้ในวันที่" + REQ, input("date", date, "type='date' required min='" + todayIso() + "'")) +
         field("เวลาเริ่ม" + REQ, input("timeStart", "09:00", "type='time' required")) +
-        field("ถึงเวลา" + REQ, input("timeEnd", "12:00", "type='time' required")) +
-        field("สถานที่" + REQ, input("location", "", "required placeholder='เช่น ห้องประชุมราชพฤกษ์'")) + "</div>" +
+        field("ถึงเวลา" + REQ, input("timeEnd", "12:00", "type='time' required")) + "</div>" +
+        "<div class='grid grid-cols-1 md:grid-cols-2 gap-4'>" +
+        (locs.length ? field("สถานที่" + REQ, select("locationSel", [["", "-- เลือกสถานที่ --"]].concat(locs, [[OTHER_LOC, "อื่นๆ (ระบุเอง)"]]), "", "required")) : "") +
+        "<div id='loc-other' class='" + (locs.length ? "hidden" : "") + "'>" +
+        field(locs.length ? "ระบุสถานที่" + REQ : "สถานที่" + REQ, input("locationOther", "", "placeholder='เช่น ห้องประชุมราชพฤกษ์'")) + "</div></div>" +
         field("หมายเหตุเพิ่มเติม (ถ้ามี)", input("note", "", "placeholder='เช่น ขอเป็นอาหารมังสวิรัติ 5 ชุด'")) +
         "<input name='website' tabindex='-1' autocomplete='off' class='hidden' aria-hidden='true'>") +
       section("draw", "3. ลงลายมือชื่อผู้ขออนุญาต", signPadHtml("req-sign") +
@@ -513,11 +521,18 @@
     var pad = signPad($("#req-sign", main), u && u.signatureUrl);
     var calc = function () { $("#total", main).textContent = (Math.max(0, +form.teachers.value || 0) + Math.max(0, +form.students.value || 0)); };
     form.teachers.addEventListener("input", calc); form.students.addEventListener("input", calc);
+    if (form.locationSel) form.locationSel.addEventListener("change", function () {
+      var on = form.locationSel.value === OTHER_LOC;
+      $("#loc-other", main).classList.toggle("hidden", !on);
+      if (on) form.locationOther.focus();
+    });
     var other = $("input[value='อื่นๆ']", form);
     other.addEventListener("change", function () { $("#other-wrap", main).classList.toggle("hidden", !other.checked); });
     function collect() {
       var d = formData(form);
       d.teachers = +d.teachers || 0; d.students = +d.students || 0;
+      d.location = d.locationSel && d.locationSel !== OTHER_LOC ? d.locationSel : (d.locationOther || "");
+      delete d.locationSel; delete d.locationOther;
       return d;
     }
     function check(d) {
@@ -917,7 +932,10 @@
           field("ชื่อรองผู้อำนวยการ", input("deputyName", s.deputyName)) + field("ตำแหน่งรองผู้อำนวยการ", input("deputyTitle", s.deputyTitle)) +
           field("ชื่อผู้อำนวยการ", input("directorName", s.directorName)) + field("ตำแหน่งผู้อำนวยการ", input("directorTitle", s.directorTitle)) + "</div>" +
           "<p class='font-body text-body-md text-light-on-surface-variant'>เจ้าหน้าที่ผู้ดำเนินการ (ที่ให้รอง ผอ. เลือกมอบหมาย) มาจากบัญชีผู้ใช้บทบาท \"เจ้าหน้าที่ผู้ดำเนินการ\" ในเมนูจัดการผู้ใช้</p>") +
+        "<div class='grid grid-cols-1 lg:grid-cols-2 gap-6'>" +
         section("list", "กลุ่ม / งาน / กลุ่มสาระการเรียนรู้", field("หนึ่งบรรทัดต่อหนึ่งรายการ", "<textarea name='departments' rows='10' class='" + INPUT + "'>" + esc(s.departments.join("\n")) + "</textarea>")) +
+        section("location_on", "สถานที่ (ตัวเลือกในแบบฟอร์มคำขอ)", field("หนึ่งบรรทัดต่อหนึ่งรายการ", "<textarea name='locations' rows='10' class='" + INPUT + "' placeholder='เช่น ห้องประชุมพระยอด&#10;หอประชุมโรงเรียน'>" + esc((s.locations || []).join("\n")) + "</textarea>") +
+          "<p class='font-body text-label-sm text-light-on-surface-variant'>ผู้ขอเลือกจากรายการนี้ได้ หากไม่มีสถานที่ที่ต้องการ ให้เลือก \"อื่นๆ (ระบุเอง)\" แล้วพิมพ์เอง</p>") + "</div>" +
         section("send", "แจ้งเตือน Telegram", "<label class='inline-flex items-center gap-2 font-label text-label-lg'><input type='checkbox' name='tg' " + (s.telegramEnabled === "true" ? "checked" : "") + " class='w-5 h-5 rounded-sm border-light-outline text-light-primary'>เปิดใช้งานการแจ้งเตือน</label>" +
           "<div class='grid grid-cols-1 md:grid-cols-2 gap-4'>" + field("Bot Token", input("telegramToken", s.telegramToken, "autocomplete='off' placeholder='123456:ABC...'")) +
           field("Chat ID (หลายกลุ่มคั่นด้วย ,)", input("telegramChatId", s.telegramChatId, "placeholder='-100xxxxxxxxxx'")) + "</div>" +
@@ -939,6 +957,7 @@
         var d = formData(form);
         d.telegramEnabled = d.tg.length ? "true" : "false"; delete d.tg;
         d.departments = d.departments.split("\n");
+        d.locations = d.locations.split("\n");
         if (garuda) d.garuda = garuda;
         run(api("settings", { method: "POST", body: d }), "บันทึกการตั้งค่าเรียบร้อย").then(function () { garuda = null; return refreshBoot(); }).then(function () { VIEWS.settings(); }).catch(function () {});
       });
