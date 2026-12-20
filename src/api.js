@@ -1,5 +1,5 @@
 // ระบบขอความอนุเคราะห์อาหารว่างและอาหารกลางวัน : API (Cloudflare Pages Functions + D1 + R2)
-import { SCHEMA, SCHEMA_VERSION } from "./schema.js";
+import { SCHEMA, SCHEMA_VERSION, MIGRATIONS } from "./schema.js";
 
 const ROLE_NAMES = {
   admin: "ผู้ดูแลระบบ",
@@ -23,8 +23,11 @@ const TYPES = ["อาหารว่าง", "อาหารกลางวั
 const TH_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 // PBKDF2 รอบน้อยพอให้อยู่ในงบ CPU 10 ms ของ Workers แผนฟรี แต่ยังมี salt ต่อผู้ใช้
 const PBKDF2_ITER = 10000;
-const CONFIG_KEYS = ["systemName", "schoolName", "orgUnit", "subject", "reqNoPrefix", "deputyName", "deputyTitle", "directorName", "directorTitle", "sessionHours", "telegramEnabled", "telegramToken", "telegramChatId", "siteUrl"];
-const PUBLIC_CONFIG_KEYS = ["systemName", "schoolName", "orgUnit", "subject", "reqNoPrefix", "deputyName", "deputyTitle", "directorName", "directorTitle"];
+const CONFIG_KEYS = ["systemName", "schoolName", "orgUnit", "subject", "reqNoPrefix", "deputyName", "deputyTitle", "directorName", "directorTitle", "sessionHours", "telegramEnabled", "telegramToken", "telegramChatId", "siteUrl", "emailEnabled", "emailGasUrl", "emailSecret", "emailSenderName"];
+const PUBLIC_CONFIG_KEYS = ["systemName", "schoolName", "orgUnit", "subject", "reqNoPrefix", "deputyName", "deputyTitle", "directorName", "directorTitle", "emailEnabled"];
+const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
+// รับเฉพาะลิงก์ Web app ของ Google Apps Script (กันการส่งข้อมูลไปที่อื่น)
+const GAS_URL_RE = /^https:\/\/script\.google\.com\/(?:a\/[\w.-]+\/)?macros\/s\/[\w-]+\/exec$/;
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -50,7 +53,10 @@ async function ensureSchema(env) {
     ver = r ? r.value : null;
   } catch (e) { ver = null; }
   if (ver !== SCHEMA_VERSION) {
-    await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
+    if (ver === null) await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
+    for (const sql of MIGRATIONS) {
+      try { await env.DB.prepare(sql).run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
+    }
     await env.DB.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('schemaVersion', ?)").bind(SCHEMA_VERSION).run();
   }
   schemaReady = true;
@@ -106,6 +112,7 @@ async function route(c) {
     if (!b && m === "GET") return getSettings(c);
     if (!b && m === "POST") return saveSettings(c);
     if (b === "telegram-test" && m === "POST") return testTelegram(c);
+    if (b === "email-test" && m === "POST") return testEmail(c);
   }
   fail("ไม่พบ API ที่เรียก", 404);
 }
@@ -234,7 +241,7 @@ function pubUser(u) {
   return {
     id: u.id, username: u.username, prefix: u.prefix || "", firstName: u.first_name || "", lastName: u.last_name || "",
     fullName: fullName(u), position: u.position || "", department: u.department || "", phone: u.phone || "",
-    role: u.role, roleName: ROLE_NAMES[u.role] || u.role, active: !!u.active,
+    role: u.role, roleName: ROLE_NAMES[u.role] || u.role, active: !!u.active, email: u.email || "",
     signatureUrl: fileUrl(u.signature_key), createdAt: u.created_at
   };
 }
@@ -343,7 +350,7 @@ function safeJson(s, dflt) { try { return JSON.parse(s); } catch (e) { return df
 function outRequest(r) {
   return {
     id: r.id, reqNo: r.req_no, yearBe: r.year_be, requesterId: r.requester_id, requesterName: r.requester_name,
-    position: r.position, department: r.department, phone: r.phone, types: safeJson(r.types, []), otherDetail: r.other_detail,
+    position: r.position, department: r.department, phone: r.phone, email: r.email || "", types: safeJson(r.types, []), otherDetail: r.other_detail,
     activity: r.activity, teachers: r.teachers, students: r.students, total: (r.teachers || 0) + (r.students || 0),
     date: r.use_date, timeStart: r.time_start, timeEnd: r.time_end, location: r.location, note: r.note,
     requesterSign: fileUrl(r.requester_sign), status: r.status, statusName: STATUS_NAMES[r.status] || r.status,
@@ -374,8 +381,11 @@ async function createRequest(c) {
     requester_name: str(d.requesterName, 150), position: str(d.position, 150), department: str(d.department, 150),
     phone: str(d.phone, 30), other_detail: str(d.otherDetail, 300), activity: str(d.activity, 500),
     teachers: int(d.teachers), students: int(d.students), use_date: str(d.date, 10),
-    time_start: str(d.timeStart, 5), time_end: str(d.timeEnd, 5), location: str(d.location, 200), note: str(d.note, 500)
+    time_start: str(d.timeStart, 5), time_end: str(d.timeEnd, 5), location: str(d.location, 200), note: str(d.note, 500),
+    email: str(d.email, 150).toLowerCase()
   };
+  if (!v.email && u && u.email) v.email = u.email;
+  if (v.email && !EMAIL_RE.test(v.email)) fail("รูปแบบอีเมลไม่ถูกต้อง");
   const types = Array.isArray(d.types) ? d.types.filter((t) => TYPES.includes(t)) : [];
   if (!v.requester_name) fail("กรุณากรอกชื่อ-นามสกุลผู้ขอ");
   if (!v.position) fail("กรุณากรอกตำแหน่ง");
@@ -413,9 +423,9 @@ async function createRequest(c) {
     reqNo = (cfg.reqNoPrefix || "") + seq + "/" + yearBe;
     try {
       await c.env.DB.prepare(
-        "INSERT INTO requests (id, year_be, seq, req_no, requester_id, requester_name, position, department, phone, types, other_detail, activity, teachers, students, use_date, time_start, time_end, location, note, requester_sign, status, history, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO requests (id, year_be, seq, req_no, requester_id, requester_name, position, department, phone, types, other_detail, activity, teachers, students, use_date, time_start, time_end, location, note, requester_sign, email, status, history, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
       ).bind(id, yearBe, seq, reqNo, u ? u.id : null, v.requester_name, v.position, v.department, v.phone, JSON.stringify(types), v.other_detail,
-        v.activity, v.teachers, v.students, v.use_date, v.time_start, v.time_end, v.location, v.note, signKey, startStatus, history, t, t).run();
+        v.activity, v.teachers, v.students, v.use_date, v.time_start, v.time_end, v.location, v.note, signKey, v.email, startStatus, history, t, t).run();
       break;
     } catch (e) {
       if (attempt === 3 || !/UNIQUE/i.test(String(e && e.message))) throw e;
@@ -543,6 +553,7 @@ async function directorAction(c, id) {
   if (result === "approve") {
     const who = safeJson(row.assignees, []).map((a) => a.name).join(", ");
     notify(c, cfg, row, "✅ <b>ผู้อำนวยการอนุมัติแล้ว</b>", "มอบหมายให้ " + (who || "-") + " ดำเนินการ");
+    if (cfg.emailEnabled === "true" && row.email) c.waitUntil(emailApproved(c, cfg, row));
   } else notify(c, cfg, row, "⛔ <b>ไม่อนุมัติ</b> (ผู้อำนวยการ)", "เหตุผล: " + note);
   return outRequest(row);
 }
@@ -611,13 +622,15 @@ async function saveUser(c) {
   const dup = await c.env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(username).first();
   if (dup && dup.id !== d.id) fail("ชื่อผู้ใช้นี้มีอยู่แล้ว");
   const t = nowText();
-  const vals = [str(d.prefix, 30), str(d.firstName, 100), str(d.lastName, 100), str(d.position, 150), str(d.department, 150), str(d.phone, 30), d.role, d.active === false ? 0 : 1];
+  const email = str(d.email, 150).toLowerCase();
+  if (email && !EMAIL_RE.test(email)) fail("รูปแบบอีเมลไม่ถูกต้อง");
+  const vals = [str(d.prefix, 30), str(d.firstName, 100), str(d.lastName, 100), str(d.position, 150), str(d.department, 150), str(d.phone, 30), email, d.role, d.active === false ? 0 : 1];
   if (d.id) {
     const old = await c.env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(d.id).first();
     if (!old) fail("ไม่พบผู้ใช้", 404);
     if (me.role !== "admin" && old.role === "admin") fail("เฉพาะผู้ดูแลระบบเท่านั้นที่แก้ไขบัญชีผู้ดูแลระบบได้", 403);
     if (old.id === me.id && (d.role !== me.role || d.active === false)) fail("ไม่สามารถเปลี่ยนบทบาทหรือระงับบัญชีของตนเองได้");
-    await c.env.DB.prepare("UPDATE users SET username = ?, prefix = ?, first_name = ?, last_name = ?, position = ?, department = ?, phone = ?, role = ?, active = ?, updated_at = ? WHERE id = ?")
+    await c.env.DB.prepare("UPDATE users SET username = ?, prefix = ?, first_name = ?, last_name = ?, position = ?, department = ?, phone = ?, email = ?, role = ?, active = ?, updated_at = ? WHERE id = ?")
       .bind(username, ...vals, t, d.id).run();
     if (d.password) {
       checkPassword(d.password);
@@ -629,7 +642,7 @@ async function saveUser(c) {
     if (d.active === false) await c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(d.id).run();
   } else {
     checkPassword(d.password);
-    await c.env.DB.prepare("INSERT INTO users (id, username, password_hash, prefix, first_name, last_name, position, department, phone, role, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    await c.env.DB.prepare("INSERT INTO users (id, username, password_hash, prefix, first_name, last_name, position, department, phone, email, role, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(uid(), username, await hashPassword(String(d.password)), ...vals, t, t).run();
   }
   return listUsers(c);
@@ -649,9 +662,11 @@ async function saveProfile(c) {
   const u = await requireUser(c);
   const d = await body(c);
   if (!str(d.firstName)) fail("กรุณากรอกชื่อ");
+  const email = str(d.email, 150).toLowerCase();
+  if (email && !EMAIL_RE.test(email)) fail("รูปแบบอีเมลไม่ถูกต้อง");
   const t = nowText();
-  await c.env.DB.prepare("UPDATE users SET prefix = ?, first_name = ?, last_name = ?, position = ?, department = ?, phone = ?, updated_at = ? WHERE id = ?")
-    .bind(str(d.prefix, 30), str(d.firstName, 100), str(d.lastName, 100), str(d.position, 150), str(d.department, 150), str(d.phone, 30), t, u.id).run();
+  await c.env.DB.prepare("UPDATE users SET prefix = ?, first_name = ?, last_name = ?, position = ?, department = ?, phone = ?, email = ?, updated_at = ? WHERE id = ?")
+    .bind(str(d.prefix, 30), str(d.firstName, 100), str(d.lastName, 100), str(d.position, 150), str(d.department, 150), str(d.phone, 30), email, t, u.id).run();
   if (d.newPassword) {
     if (!(await verifyPassword(String(d.currentPassword || ""), u.password_hash))) fail("รหัสผ่านปัจจุบันไม่ถูกต้อง");
     checkPassword(d.newPassword);
@@ -690,7 +705,8 @@ async function saveSettings(c) {
   CONFIG_KEYS.forEach((k) => {
     if (d[k] === undefined) return;
     let v = str(d[k], k === "telegramToken" ? 200 : 300);
-    if (k === "telegramEnabled") v = v === "true" ? "true" : "false";
+    if (k === "telegramEnabled" || k === "emailEnabled") v = v === "true" ? "true" : "false";
+    if (k === "emailGasUrl" && v && !GAS_URL_RE.test(v)) fail("ลิงก์ Google Apps Script ต้องเป็นลิงก์ Web app รูปแบบ https://script.google.com/macros/s/.../exec");
     if (k === "sessionHours") v = String(Math.max(1, Math.min(720, parseInt(v, 10) || 12)));
     if (k === "siteUrl") v = v.replace(/\/+$/, "");
     stmts.push(c.env.DB.prepare("INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)").bind(k, v));
@@ -766,4 +782,82 @@ async function testTelegram(c) {
     await sendTelegram(token, chat, "✅ <b>ทดสอบการแจ้งเตือน</b>\n" + tgEsc(cfg.systemName || "") + "\nเชื่อมต่อ Telegram สำเร็จ\nโดย " + tgEsc(fullName(u)) + " เมื่อ " + nowText());
   } catch (e) { fail(e.message); }
   return true;
+}
+
+/* ---------- อีเมลแจ้งผู้ขอ (ส่งผ่าน Google Apps Script ของโรงเรียน ใช้ Gmail ส่ง ไม่ต้องมีโดเมน) ---------- */
+async function sendEmail(conf, msg) {
+  if (!GAS_URL_RE.test(conf.url || "")) throw new Error("ยังไม่ได้ตั้งค่าลิงก์ Google Apps Script หรือรูปแบบลิงก์ไม่ถูกต้อง");
+  if (!conf.secret) throw new Error("ยังไม่ได้ตั้งค่ารหัสลับ (Secret)");
+  const res = await fetch(conf.url, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ secret: conf.secret, name: conf.name || "", to: msg.to, subject: msg.subject, html: msg.html, text: msg.text }),
+    redirect: "follow"
+  });
+  const t = await res.text();
+  let b = null;
+  try { b = JSON.parse(t); } catch (e) { /* ไม่ใช่ JSON */ }
+  if (!b) throw new Error("Apps Script ตอบกลับไม่ถูกต้อง (HTTP " + res.status + ") ตรวจสอบว่า Deploy เป็น Web app และตั้งสิทธิ์ผู้เข้าถึงเป็น Anyone");
+  if (!b.ok) throw new Error(b.message || "ส่งอีเมลไม่สำเร็จ");
+  return b;
+}
+function emailConf(cfg) {
+  return { url: cfg.emailGasUrl, secret: cfg.emailSecret, name: cfg.emailSenderName || cfg.systemName || "" };
+}
+function approvedEmail(cfg, r, origin) {
+  const types = safeJson(r.types, []).map((t) => (t === "อื่นๆ" && r.other_detail ? "อื่นๆ (" + r.other_detail + ")" : t)).join(", ");
+  const who = safeJson(r.assignees, []).map((a) => a.name).join(", ");
+  const total = (r.teachers || 0) + (r.students || 0);
+  const site = (cfg.siteUrl || origin || "").replace(/\/+$/, "");
+  const link = site ? site + "/#/request/" + r.id : "";
+  const e = tgEsc;
+  const rows = [
+    ["เลขที่คำขอ", r.req_no], ["กิจกรรม", r.activity], ["ขอความอนุเคราะห์", types],
+    ["วันที่ใช้", thDate(r.use_date) + " เวลา " + r.time_start + " - " + r.time_end + " น."], ["สถานที่", r.location],
+    ["จำนวน", "ครู " + (r.teachers || 0) + " คน / นักเรียน " + (r.students || 0) + " คน (รวม " + total + " คน)"],
+    ["ผู้อนุมัติ", (r.director_name || "") + " (ผู้อำนวยการ)"], ["ผู้ดำเนินการ", who || "-"]
+  ];
+  const html = "<div style=\"font-family:Tahoma,'Sarabun',sans-serif;max-width:600px;margin:0 auto;border:1px solid #C3CEE2;border-radius:10px;overflow:hidden\">" +
+    "<div style=\"background:#1E3A8A;color:#fff;padding:16px 20px;border-bottom:4px solid #FACC15\"><div style=\"font-size:18px;font-weight:bold\">" + e(cfg.systemName || "") + "</div>" +
+    "<div style=\"font-size:13px;color:#DBEAFE\">" + e(cfg.schoolName || "") + "</div></div>" +
+    "<div style=\"padding:20px;color:#0F172A;font-size:15px;line-height:1.6\"><p style=\"margin:0 0 12px\">เรียน " + e(r.requester_name) + "</p>" +
+    "<p style=\"margin:0 0 16px\">คำขอความอนุเคราะห์ของท่าน <b style=\"color:#15803D\">ได้รับการอนุมัติจากผู้อำนวยการแล้ว</b></p>" +
+    "<table style=\"width:100%;border-collapse:collapse;font-size:14px\">" + rows.map((x) =>
+      "<tr><td style=\"padding:6px 8px;border-bottom:1px solid #E6EDF9;color:#334155;white-space:nowrap;vertical-align:top\">" + e(x[0]) + "</td><td style=\"padding:6px 8px;border-bottom:1px solid #E6EDF9\">" + e(x[1]) + "</td></tr>").join("") + "</table>" +
+    (link ? "<p style=\"margin:20px 0 4px\"><a href=\"" + e(link) + "\" style=\"display:inline-block;background:#FACC15;color:#172554;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:8px\">ดูรายละเอียด / พิมพ์บันทึกข้อความ</a></p>" : "") +
+    "<p style=\"margin:16px 0 0;font-size:12px;color:#64748B\">อีเมลนี้ส่งอัตโนมัติจากระบบ กรุณาอย่าตอบกลับ</p></div></div>";
+  const text = "เรียน " + r.requester_name + "\nคำขอความอนุเคราะห์ของท่านได้รับการอนุมัติจากผู้อำนวยการแล้ว\n\n" +
+    rows.map((x) => x[0] + ": " + x[1]).join("\n") + (link ? "\n\nดูรายละเอียด: " + link : "");
+  return { to: r.email, subject: "คำขอเลขที่ " + r.req_no + " ได้รับการอนุมัติแล้ว - " + r.activity, html, text };
+}
+async function emailApproved(c, cfg, row) {
+  let action, note = "";
+  try {
+    await sendEmail(emailConf(cfg), approvedEmail(cfg, row, c.url.origin));
+    action = "ส่งอีเมลแจ้งผลการอนุมัติถึงผู้ขอแล้ว";
+    note = row.email;
+  } catch (e) {
+    action = "ส่งอีเมลแจ้งผู้ขอไม่สำเร็จ";
+    note = row.email + " : " + (e && e.message ? e.message : String(e));
+  }
+  // ต่อท้ายประวัติแบบ atomic (ไม่ทับประวัติที่อาจถูกบันทึกพร้อมกัน)
+  const entry = JSON.stringify({ at: nowText(), by: "ระบบ", action, note: note.slice(0, 300) });
+  await c.env.DB.prepare("UPDATE requests SET history = json_insert(history, '$[#]', json(?)) WHERE id = ?").bind(entry, row.id).run().catch(() => {});
+}
+async function testEmail(c) {
+  const u = await requireUser(c, ["admin"]);
+  const d = await body(c);
+  const cfg = await getConfig(c.env);
+  const to = str(d.to, 150).toLowerCase();
+  if (!EMAIL_RE.test(to)) fail("กรุณากรอกอีเมลผู้รับทดสอบให้ถูกต้อง");
+  const conf = { url: str(d.emailGasUrl, 300) || cfg.emailGasUrl, secret: str(d.emailSecret, 300) || cfg.emailSecret, name: str(d.emailSenderName, 100) || cfg.emailSenderName || cfg.systemName || "" };
+  let res;
+  try {
+    res = await sendEmail(conf, {
+      to, subject: "ทดสอบการส่งอีเมล - " + (cfg.systemName || ""),
+      html: "<div style=\"font-family:Tahoma,sans-serif;font-size:15px\">✅ เชื่อมต่อการส่งอีเมลสำเร็จ<br>" + tgEsc(cfg.systemName || "") + "<br>ทดสอบโดย " + tgEsc(fullName(u)) + " เมื่อ " + nowText() + "</div>",
+      text: "เชื่อมต่อการส่งอีเมลสำเร็จ\nทดสอบโดย " + fullName(u) + " เมื่อ " + nowText()
+    });
+  } catch (e) { fail(e.message); }
+  return { remaining: res && res.remaining != null ? res.remaining : null };
 }

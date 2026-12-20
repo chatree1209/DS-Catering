@@ -337,16 +337,16 @@
       "<div class='flex flex-col min-w-0'><span class='font-headline text-title-md sm:text-headline-md leading-tight text-white'>" + esc(c.systemName) + "</span><span class='font-body text-label-sm text-blue-100'>" + esc(c.orgUnit) + "</span></div></div>" +
       "<a href='#/calendar' class='hidden sm:inline-flex items-center gap-1 px-4 py-1.5 rounded-full bg-white/10 border border-white/30 font-label text-label-sm text-white hover:bg-white/20 shrink-0'>" + icon("calendar_month", "!text-[16px] text-accent") + "ดูปฏิทินภาพรวม</a></div></header>" +
       "<main class='flex-1 w-full max-w-5xl mx-auto px-4 sm:px-8 py-8 sm:py-10 flex flex-col justify-center gap-8'>" +
-      "<div class='flex flex-col gap-1 max-w-2xl'><span class='block w-14 h-1.5 rounded-full bg-accent mb-2'></span><h1 class='font-headline text-display-lg-mobile md:text-display-lg text-balance text-navy'>เข้าสู่ระบบบริการอาหารว่างและอาหารกลางวัน</h1>" +
+      "<div class='flex flex-col gap-1'><span class='block w-14 h-1.5 rounded-full bg-accent mb-2'></span><h1 class='font-headline text-display-lg-mobile md:text-display-lg text-balance text-navy'>เข้าสู่ระบบบริการอาหารว่างและอาหารกลางวัน</h1>" +
       "<p class='font-body text-body-lg text-light-on-surface-variant'>สำหรับบุคลากร ผู้บริหาร เจ้าหน้าที่ และผู้ดูแลระบบ หรือยื่นคำขอสำหรับผู้ใช้ทั่วไปได้ทันทีโดยไม่ต้องเข้าสู่ระบบ</p></div>" +
       "<div class='grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch'>" +
       "<article class='lg:col-span-7 " + CARD + " p-6 sm:p-8 flex flex-col gap-6'>" +
       "<header class='flex flex-col gap-1'><h2 class='font-headline text-headline-md'>เข้าสู่ระบบสำหรับบุคลากร</h2><p class='font-body text-body-md text-light-on-surface-variant'>ระบบจะแสดงเมนูตามบทบาทของบัญชีโดยอัตโนมัติ</p></header>" +
-      // ป้ายบทบาท 4 อัน อยู่บรรทัดเดียวเสมอ: ย่อขนาด/ซ่อนไอคอน/ใช้ชื่อสั้น ตามความกว้างการ์ด (container query)
-      "<div class='@container'><div class='flex flex-nowrap justify-between @[31rem]:justify-start gap-1 @[31rem]:gap-1.5'>" + [["badge", "ครู/บุคลากร"], ["engineering", "เจ้าหน้าที่ผู้ดำเนินการ", "เจ้าหน้าที่"], ["verified_user", "รอง ผอ. / ผอ."], ["admin_panel_settings", "Admin"]].map(function (x) {
-        var label = x[2] ? "<span class='hidden @[31rem]:inline'>" + x[1] + "</span><span class='@[31rem]:hidden'>" + x[2] + "</span>" : x[1];
-        return "<span class='inline-flex shrink-0 items-center gap-1 px-1 @xs:px-2 @[31rem]:px-2.5 py-1 rounded-full whitespace-nowrap bg-light-surface-container border border-light-outline-variant font-label text-[10px] @xs:text-[11px] @[31rem]:text-label-sm text-light-on-surface-variant'>" +
-          icon(x[0], "!hidden @sm:!inline-block !text-[15px] text-light-primary") + label + "</span>";
+      // ป้ายบทบาท 4 อัน อยู่บรรทัดเดียวเสมอ ไอคอนขนาดเท่ากันทุกอัน: ย่อขนาด/ซ่อนไอคอน/ใช้ชื่อสั้น ตามความกว้างการ์ด (container query)
+      "<div class='@container'><div class='flex flex-nowrap items-center gap-0.5 @xs:gap-1.5 @[31rem]:gap-2'>" + [["badge", "ครู/บุคลากร"], ["engineering", "เจ้าหน้าที่ผู้ดำเนินการ", "เจ้าหน้าที่"], ["verified_user", "รอง ผอ. / ผอ."], ["admin_panel_settings", "Admin"]].map(function (x) {
+        var label = x[2] ? "<span class='hidden @[34rem]:inline'>" + x[1] + "</span><span class='@[34rem]:hidden'>" + x[2] + "</span>" : x[1];
+        return "<span class='inline-flex shrink-0 items-center gap-1 px-1 @xs:px-2 @[31rem]:px-2.5 py-1 rounded-full whitespace-nowrap bg-light-secondary-container/60 border border-light-outline-variant font-label font-semibold text-[10px] @xs:text-[12px] @[31rem]:text-[13px] text-light-secondary'>" +
+          "<span class='hidden @sm:inline-flex w-[18px] h-[18px] items-center justify-center shrink-0'>" + icon(x[0], "fill-1 !text-[17px] !w-[17px] !h-[17px] text-light-primary") + "</span>" + label + "</span>";
       }).join("") + "</div></div>" +
       "<form id='login-form' class='flex flex-col gap-4'>" +
       field("ชื่อผู้ใช้งาน", "<div class='relative flex items-center'>" + icon("person", "absolute left-3 text-light-on-surface-variant pointer-events-none") + "<input name='username' required autocomplete='username' autocapitalize='none' class='" + INPUT + " pl-10'></div>") +
@@ -497,7 +497,9 @@
         field("ชื่อ-นามสกุล" + REQ, input("requesterName", u ? u.fullName : "", "required placeholder='เช่น นางสาวสมฤดี ใจดี'")) +
         field("ตำแหน่ง" + REQ, input("position", u ? u.position : "", "required placeholder='เช่น ครู ชำนาญการ'")) +
         field("กลุ่ม / งาน / กลุ่มสาระการเรียนรู้" + REQ, select("department", [["", "-- เลือกกลุ่ม / งาน / กลุ่มสาระการเรียนรู้ --"]].concat(deps), u ? u.department : "", "required")) +
-        field("เบอร์โทรศัพท์ (ถ้ามี)", input("phone", u ? u.phone : "", "inputmode='tel' placeholder='08x-xxx-xxxx'")) + "</div>") +
+        field("เบอร์โทรศัพท์ (ถ้ามี)", input("phone", u ? u.phone : "", "inputmode='tel' placeholder='08x-xxx-xxxx'")) +
+        (cfg().emailEnabled === "true" ? field("อีเมลสำหรับรับแจ้งผลการอนุมัติ (ถ้ามี)", input("email", u ? u.email : "", "type='email' inputmode='email' autocomplete='email' autocapitalize='none' placeholder='name@example.com'") +
+          "<span class='font-body text-label-sm text-light-on-surface-variant'>ระบบจะส่งอีเมลแจ้งเมื่อผู้อำนวยการอนุมัติคำขอแล้ว</span>", "md:col-span-2") : "") + "</div>") +
       section("lunch_dining", "2. รายละเอียดการขอความอนุเคราะห์และกิจกรรม",
         "<fieldset class='flex flex-col gap-2'><legend class='font-label text-label-lg mb-2'>ขอความอนุเคราะห์ (เลือกได้มากกว่า 1 รายการ)" + REQ + "</legend>" +
         "<div class='grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2'>" + b.types.map(function (t, i) {
@@ -544,6 +546,7 @@
     }
     function check(d) {
       var miss = [];
+      if (d.email && !/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(d.email)) { toast("รูปแบบอีเมลไม่ถูกต้อง", "warn"); return false; }
       if (!d.requesterName) miss.push("ชื่อ-นามสกุล");
       if (!d.position) miss.push("ตำแหน่ง");
       if (!d.department) miss.push("กลุ่ม/งาน");
@@ -721,7 +724,7 @@
     h += "<div class='grid grid-cols-1 lg:grid-cols-3 gap-6 items-start'><div class='lg:col-span-2 flex flex-col gap-6'>";
     h += section("person", "ข้อมูลผู้ขอ", "<dl class='grid grid-cols-1 sm:grid-cols-2 gap-4'>" +
       infoRow("ชื่อ-นามสกุล", esc(r.requesterName)) + infoRow("ตำแหน่ง", esc(r.position)) + infoRow("กลุ่ม/งาน/กลุ่มสาระการเรียนรู้", esc(r.department)) +
-      infoRow("เบอร์โทรศัพท์", esc(r.phone || "-")) + "</dl>" + (r.requesterSign ? "<div class='flex items-center gap-3'><span class='font-label text-label-sm text-light-on-surface-variant'>ลายมือชื่อผู้ขอ</span>" + signImg(r.requesterSign) + "</div>" : ""));
+      infoRow("เบอร์โทรศัพท์", esc(r.phone || "-")) + (r.email ? infoRow("อีเมล", esc(r.email)) : "") + "</dl>" + (r.requesterSign ? "<div class='flex items-center gap-3'><span class='font-label text-label-sm text-light-on-surface-variant'>ลายมือชื่อผู้ขอ</span>" + signImg(r.requesterSign) + "</div>" : ""));
     h += section("lunch_dining", "รายละเอียดการขอความอนุเคราะห์", "<dl class='grid grid-cols-1 sm:grid-cols-2 gap-4'>" +
       infoRow("ขอความอนุเคราะห์", esc(types.join(", "))) + infoRow("กิจกรรม", esc(r.activity)) +
       infoRow("วันที่ต้องการใช้", thDate(r.date)) + infoRow("เวลา", esc(r.timeStart) + " - " + esc(r.timeEnd) + " น.") +
@@ -950,6 +953,7 @@
       var m = modal(x.id ? "แก้ไขผู้ใช้" : "เพิ่มผู้ใช้", "<form class='grid grid-cols-1 sm:grid-cols-6 gap-4'>" +
         field("คำนำหน้า", input("prefix", x.prefix, "placeholder='นาง'"), "sm:col-span-2") + field("ชื่อ" + REQ, input("firstName", x.firstName, "required"), "sm:col-span-4") +
         field("นามสกุล", input("lastName", x.lastName), "sm:col-span-6") + field("ตำแหน่ง", input("position", x.position), "sm:col-span-3") + field("เบอร์โทร", input("phone", x.phone), "sm:col-span-3") +
+        field("อีเมล", input("email", x.email, "type='email' inputmode='email' autocapitalize='none' placeholder='name@example.com'"), "sm:col-span-6") +
         field("กลุ่ม/งาน", select("department", [["", "-"]].concat(S.boot.departments), x.department), "sm:col-span-6") +
         field("บทบาท" + REQ, select("role", roles, x.role), "sm:col-span-3") + field("สถานะ", select("active", [["1", "ใช้งาน"], ["0", "ระงับการใช้งาน"]], x.active ? "1" : "0"), "sm:col-span-3") +
         field("ชื่อผู้ใช้ (ภาษาอังกฤษ)" + REQ, input("username", x.username, "required autocapitalize='none'"), "sm:col-span-3") +
@@ -992,6 +996,22 @@
           field("Chat ID (หลายกลุ่มคั่นด้วย ,)", input("telegramChatId", s.telegramChatId, "placeholder='-100xxxxxxxxxx'")) + "</div>" +
           "<div><button type='button' id='tg-test' class='" + BTN2 + "'>" + icon("send") + "ทดสอบส่งข้อความ</button></div>" +
           "<p class='font-body text-label-sm text-light-on-surface-variant'>ระบบจะแจ้งเตือนเมื่อมีคำขอใหม่ เมื่อรอง ผอ./ผอ. พิจารณา และเมื่อดำเนินการเรียบร้อย • ที่เก็บไฟล์ลายเซ็นปัจจุบัน: " + esc(s.storage) + "</p>") +
+        section("mail", "แจ้งเตือนทางอีเมลถึงผู้ขอ", "<label class='inline-flex items-center gap-2 font-label text-label-lg'><input type='checkbox' name='em' " + (s.emailEnabled === "true" ? "checked" : "") + " class='w-5 h-5 rounded-sm border-light-outline text-light-primary'>เปิดใช้งาน: ส่งอีเมลถึงผู้ขอเมื่อผู้อำนวยการอนุมัติคำขอ</label>" +
+          "<p class='font-body text-body-md text-light-on-surface-variant'>เมื่อเปิดใช้งาน แบบฟอร์มคำขอจะมีช่อง \"อีเมลสำหรับรับแจ้งผล\" (ผู้ที่ล็อกอินจะใช้อีเมลในข้อมูลส่วนตัวอัตโนมัติ) ระบบส่งอีเมลผ่าน Google Apps Script ด้วย Gmail ของโรงเรียน ไม่มีค่าใช้จ่าย (ประมาณ 100 ฉบับ/วัน)</p>" +
+          "<div class='grid grid-cols-1 md:grid-cols-2 gap-4'>" +
+          field("ลิงก์ Web app ของ Google Apps Script", input("emailGasUrl", s.emailGasUrl, "autocomplete='off' placeholder='https://script.google.com/macros/s/.../exec'"), "md:col-span-2") +
+          field("รหัสลับ (Secret) ต้องตรงกับใน Apps Script", "<div class='flex gap-2'>" + input("emailSecret", s.emailSecret, "autocomplete='off' spellcheck='false'") + "<button type='button' id='gen-secret' class='" + BTN2 + " shrink-0'>" + icon("key") + "สุ่มใหม่</button></div>") +
+          field("ชื่อผู้ส่งที่แสดงในอีเมล", input("emailSenderName", s.emailSenderName, "placeholder='" + esc(s.systemName || "") + "'")) + "</div>" +
+          "<div class='flex flex-col sm:flex-row gap-2 sm:items-end'>" + field("ส่งอีเมลทดสอบไปที่", input("emailTestTo", user().email || "", "type='email' autocapitalize='none' placeholder='name@example.com'"), "flex-1") +
+          "<button type='button' id='em-test' class='" + BTN2 + "'>" + icon("send") + "ส่งอีเมลทดสอบ</button></div>" +
+          "<details class='rounded border border-light-outline-variant bg-light-surface-container-low p-4'><summary class='font-label text-label-lg cursor-pointer text-light-primary'>วิธีตั้งค่า Google Apps Script (ทำครั้งเดียว)</summary>" +
+          "<ol class='list-decimal pl-5 mt-3 flex flex-col gap-1.5 font-body text-body-md'>" +
+          "<li>กดปุ่ม \"สุ่มใหม่\" ด้านบนเพื่อสร้างรหัสลับ แล้วกด <b>บันทึกการตั้งค่า</b></li>" +
+          "<li>เปิด <a class='text-light-primary underline' href='https://script.google.com' target='_blank' rel='noopener'>script.google.com</a> ด้วยบัญชี Gmail ที่จะใช้ส่ง → <b>New project</b></li>" +
+          "<li>วางโค้ดจากไฟล์ <a class='text-light-primary underline' href='https://github.com/chatree1209/DS-Catering/blob/main/gas/mailer.gs' target='_blank' rel='noopener'>gas/mailer.gs</a> แทนโค้ดเดิมทั้งหมด แล้วกดบันทึก</li>" +
+          "<li><b>Project Settings</b> (รูปเฟือง) → <b>Script Properties</b> → เพิ่ม Property ชื่อ <span class='font-mono'>SECRET</span> ค่าเป็นรหัสลับเดียวกับด้านบน</li>" +
+          "<li><b>Deploy → New deployment</b> → เลือก <b>Web app</b> → Execute as: <b>Me</b> / Who has access: <b>Anyone</b> → Deploy แล้วกดอนุญาตสิทธิ์</li>" +
+          "<li>คัดลอก <b>Web app URL</b> มาวางในช่องด้านบน กดบันทึก แล้วกด <b>ส่งอีเมลทดสอบ</b></li></ol></details>") +
         "<div class='flex justify-end sticky bottom-4'><button class='" + BTN1 + " min-h-[48px] px-8 shadow-lg'>" + icon("save") + "บันทึกการตั้งค่า</button></div></form>";
       var form = $("#st-form", main);
       $("#garuda-file", main).addEventListener("change", function (e) {
@@ -1000,6 +1020,15 @@
         rd.onload = function () { garuda = rd.result; $("#garuda-img", main).src = garuda; };
         rd.readAsDataURL(f);
       });
+      $("#gen-secret", main).addEventListener("click", function () {
+        var a = new Uint8Array(18); crypto.getRandomValues(a);
+        form.emailSecret.value = Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+        toast("สร้างรหัสลับใหม่แล้ว อย่าลืมกดบันทึก และนำไปใส่ใน Apps Script ให้ตรงกัน");
+      });
+      $("#em-test", main).addEventListener("click", function () {
+        run(api("settings/email-test", { method: "POST", body: { to: form.emailTestTo.value, emailGasUrl: form.emailGasUrl.value, emailSecret: form.emailSecret.value, emailSenderName: form.emailSenderName.value } }))
+          .then(function (x) { toast("ส่งอีเมลทดสอบสำเร็จ กรุณาตรวจกล่องจดหมาย (รวมถึงจดหมายขยะ)" + (x && x.remaining != null ? " • โควตาวันนี้เหลือ " + x.remaining + " ฉบับ" : "")); }).catch(function () {});
+      });
       $("#tg-test", main).addEventListener("click", function () {
         run(api("settings/telegram-test", { method: "POST", body: { telegramToken: form.telegramToken.value, telegramChatId: form.telegramChatId.value } }), "ส่งข้อความทดสอบสำเร็จ").catch(function () {});
       });
@@ -1007,6 +1036,8 @@
         e.preventDefault();
         var d = formData(form);
         d.telegramEnabled = d.tg.length ? "true" : "false"; delete d.tg;
+        d.emailEnabled = d.em.length ? "true" : "false"; delete d.em; delete d.emailTestTo;
+        if (d.emailEnabled === "true" && (!d.emailGasUrl || !d.emailSecret)) { toast("กรุณากรอกลิงก์ Apps Script และรหัสลับก่อนเปิดใช้งานอีเมล", "warn"); return; }
         d.departments = d.departments.split("\n");
         d.locations = d.locations.split("\n");
         if (garuda) d.garuda = garuda;
@@ -1023,6 +1054,7 @@
       section("badge", "ข้อมูลส่วนตัว", "<div class='grid grid-cols-1 sm:grid-cols-6 gap-4'>" +
         field("คำนำหน้า", input("prefix", u.prefix), "sm:col-span-2") + field("ชื่อ" + REQ, input("firstName", u.firstName, "required"), "sm:col-span-2") + field("นามสกุล", input("lastName", u.lastName), "sm:col-span-2") +
         field("ตำแหน่ง", input("position", u.position), "sm:col-span-3") + field("เบอร์โทร", input("phone", u.phone), "sm:col-span-3") +
+        field("อีเมล (ใช้รับแจ้งผลคำขอ)", input("email", u.email, "type='email' inputmode='email' autocomplete='email' autocapitalize='none' placeholder='name@example.com'"), "sm:col-span-6") +
         field("กลุ่ม/งาน/กลุ่มสาระการเรียนรู้", select("department", [["", "-"]].concat(S.boot.departments), u.department), "sm:col-span-6") + "</div>" +
         "<p class='font-body text-label-sm text-light-on-surface-variant'>ชื่อผู้ใช้: <span class='font-mono'>" + esc(u.username) + "</span> • บทบาท: " + esc(u.roleName) + "</p>") +
       section("draw", "ลายมือชื่อ", signPadHtml("pf-sign") + "<p class='font-body text-label-sm text-light-on-surface-variant'>วาดใหม่หรืออัปโหลดรูปแล้วกดบันทึก เพื่อเปลี่ยนลายเซ็นที่ใช้ในคำขอและการพิจารณาครั้งต่อไป</p>") +
