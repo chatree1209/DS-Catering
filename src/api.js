@@ -3,17 +3,20 @@ import { SCHEMA, SCHEMA_VERSION } from "./schema.js";
 
 const ROLE_NAMES = {
   admin: "ผู้ดูแลระบบ",
+  office: "เจ้าหน้าที่สำนักงาน",
   director: "ผู้อำนวยการ",
   deputy: "รองผู้อำนวยการกลุ่มบริหารทั่วไป",
   staff: "เจ้าหน้าที่ผู้ดำเนินการ",
   user: "ครู/บุคลากร"
 };
 const STATUS_NAMES = {
+  pending_office: "รอเจ้าหน้าที่สำนักงานตรวจสอบ",
   pending_deputy: "รอรองผู้อำนวยการพิจารณา",
   pending_director: "รอผู้อำนวยการพิจารณา",
   approved: "อนุมัติแล้ว รอดำเนินการ",
   done: "ดำเนินการเรียบร้อย",
   rejected: "ไม่อนุมัติ",
+  returned: "ส่งคืนผู้ขอ",
   cancelled: "ยกเลิก"
 };
 const TYPES = ["อาหารว่าง", "อาหารกลางวัน", "รับรองการประชุม/สัมมนา", "รับรองผู้มาศึกษาดูงาน", "ประชุมครู", "อื่นๆ"];
@@ -27,6 +30,8 @@ class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 const fail = (msg, status = 400) => { throw new HttpError(status, msg); };
+// เจ้าหน้าที่สำนักงาน มีสิทธิ์เท่าผู้ดูแลระบบ ยกเว้นตั้งค่าระบบ และจัดการบัญชีผู้ดูแลระบบ
+const MANAGERS = ["admin", "office"];
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -84,6 +89,7 @@ async function route(c) {
     if (!b && m === "POST") return createRequest(c);
     if (b && !d && m === "GET") return getRequest(c, b);
     if (b && !d && m === "DELETE") return deleteRequest(c, b);
+    if (b && d === "office" && m === "POST") return officeAction(c, b);
     if (b && d === "deputy" && m === "POST") return deputyAction(c, b);
     if (b && d === "director" && m === "POST") return directorAction(c, b);
     if (b && d === "done" && m === "POST") return doneAction(c, b);
@@ -247,8 +253,9 @@ async function createSession(env, userId) {
 async function counts(env, u) {
   const out = { pending: 0, tasks: 0 };
   if (!u) return out;
-  if (u.role === "deputy" || u.role === "director") {
-    const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM requests WHERE status = ?").bind(u.role === "deputy" ? "pending_deputy" : "pending_director").first();
+  const pendingOf = { office: "pending_office", deputy: "pending_deputy", director: "pending_director" };
+  if (pendingOf[u.role]) {
+    const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM requests WHERE status = ?").bind(pendingOf[u.role]).first();
     out.pending = r ? r.n : 0;
   }
   if (u.role === "staff") {
@@ -392,6 +399,9 @@ async function createRequest(c) {
 
   const cfg = await getConfig(c.env);
   const yearBe = bkk().getUTCFullYear() + 543;
+  // มีเจ้าหน้าที่สำนักงานที่ใช้งานอยู่ = ต้องผ่านการตรวจสอบก่อน ไม่มี = ส่งตรงถึงรองผู้อำนวยการ
+  const hasOffice = await c.env.DB.prepare("SELECT 1 AS x FROM users WHERE role = 'office' AND active = 1 LIMIT 1").first();
+  const startStatus = hasOffice ? "pending_office" : "pending_deputy";
   const t = nowText();
   const id = uid();
   const by = v.requester_name + (u ? "" : " (ผู้ใช้ทั่วไป)");
@@ -403,16 +413,16 @@ async function createRequest(c) {
     reqNo = (cfg.reqNoPrefix || "") + seq + "/" + yearBe;
     try {
       await c.env.DB.prepare(
-        "INSERT INTO requests (id, year_be, seq, req_no, requester_id, requester_name, position, department, phone, types, other_detail, activity, teachers, students, use_date, time_start, time_end, location, note, requester_sign, status, history, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_deputy', ?, ?, ?)"
+        "INSERT INTO requests (id, year_be, seq, req_no, requester_id, requester_name, position, department, phone, types, other_detail, activity, teachers, students, use_date, time_start, time_end, location, note, requester_sign, status, history, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
       ).bind(id, yearBe, seq, reqNo, u ? u.id : null, v.requester_name, v.position, v.department, v.phone, JSON.stringify(types), v.other_detail,
-        v.activity, v.teachers, v.students, v.use_date, v.time_start, v.time_end, v.location, v.note, signKey, history, t, t).run();
+        v.activity, v.teachers, v.students, v.use_date, v.time_start, v.time_end, v.location, v.note, signKey, startStatus, history, t, t).run();
       break;
     } catch (e) {
       if (attempt === 3 || !/UNIQUE/i.test(String(e && e.message))) throw e;
     }
   }
   const row = await loadRequest(c.env, id);
-  notify(c, cfg, row, "📝 <b>คำขอใหม่</b>", "รอรองผู้อำนวยการพิจารณา");
+  notify(c, cfg, row, "📝 <b>คำขอใหม่</b>", STATUS_NAMES[startStatus]);
   return outRequest(row);
 }
 
@@ -430,7 +440,8 @@ async function listRequests(c) {
   const args = [];
   if (scope === "mine") { sql += " AND requester_id = ?"; args.push(u.id); }
   else if (scope === "pending") {
-    if (u.role === "deputy") sql += " AND status = 'pending_deputy'";
+    if (u.role === "office") sql += " AND status = 'pending_office'";
+    else if (u.role === "deputy") sql += " AND status = 'pending_deputy'";
     else if (u.role === "director") sql += " AND status = 'pending_director'";
     else fail("คุณไม่มีสิทธิ์ดำเนินการนี้", 403);
   } else if (scope === "tasks") {
@@ -456,6 +467,29 @@ async function signFor(c, u, d) {
   }
   if (!u.signature_key) fail("กรุณาลงลายมือชื่อก่อนพิจารณา");
   return u.signature_key;
+}
+
+async function officeAction(c, id) {
+  const u = await requireUser(c, MANAGERS);
+  const d = await body(c);
+  const r = await loadRequest(c.env, id);
+  if (r.status !== "pending_office") fail("คำขอนี้ไม่ได้อยู่ในขั้นตอนตรวจสอบของเจ้าหน้าที่สำนักงาน");
+  const result = d.result === "forward" ? "forward" : d.result === "return" ? "return" : "";
+  if (!result) fail("กรุณาเลือกผลการตรวจสอบ");
+  const note = str(d.note, 300);
+  if (result === "return" && !note) fail("กรุณาระบุเหตุผลที่ส่งคืนผู้ขอ");
+  const name = fullName(u);
+  const status = result === "forward" ? "pending_deputy" : "returned";
+  const h = safeJson(r.history, []);
+  h.push({ at: nowText(), by: name + " (" + ROLE_NAMES[u.role] + ")", action: result === "forward" ? "ตรวจสอบแล้ว เสนอรองผู้อำนวยการ" : "ส่งคืนผู้ขอ", note, step: "office", result });
+  const res = await c.env.DB.prepare("UPDATE requests SET status = ?, history = ?, updated_at = ? WHERE id = ? AND status = 'pending_office'")
+    .bind(status, JSON.stringify(h), nowText(), id).run();
+  if (!res.meta || res.meta.changes === 0) fail("คำขอนี้ถูกดำเนินการไปแล้ว กรุณารีเฟรชหน้า");
+  const row = await loadRequest(c.env, id);
+  const cfg = await getConfig(c.env);
+  if (result === "forward") notify(c, cfg, row, "📋 <b>เจ้าหน้าที่สำนักงานตรวจสอบแล้ว</b>", "รอรองผู้อำนวยการพิจารณา" + (note ? " • หมายเหตุ: " + note : ""));
+  else notify(c, cfg, row, "↩️ <b>ส่งคืนผู้ขอ</b> (เจ้าหน้าที่สำนักงาน)", "เหตุผล: " + note);
+  return outRequest(row);
 }
 
 async function deputyAction(c, id) {
@@ -514,7 +548,7 @@ async function directorAction(c, id) {
 }
 
 async function doneAction(c, id) {
-  const u = await requireUser(c, ["staff", "admin"]);
+  const u = await requireUser(c, ["staff", ...MANAGERS]);
   const d = await body(c);
   const r = await loadRequest(c.env, id);
   if (r.status !== "approved") fail("คำขอนี้ยังไม่อยู่ในสถานะรอดำเนินการ");
@@ -534,9 +568,9 @@ async function cancelRequest(c, id) {
   const d = await body(c);
   const r = await loadRequest(c.env, id);
   const own = r.requester_id && r.requester_id === u.id;
-  if (u.role === "admin") {
+  if (MANAGERS.includes(u.role)) {
     if (r.status === "done" || r.status === "cancelled") fail("ไม่สามารถยกเลิกคำขอนี้ได้");
-  } else if (!own || r.status !== "pending_deputy") fail("ยกเลิกได้เฉพาะคำขอของตนเองที่ยังไม่ได้รับการพิจารณา");
+  } else if (!own || (r.status !== "pending_office" && r.status !== "pending_deputy")) fail("ยกเลิกได้เฉพาะคำขอของตนเองที่ยังไม่ได้รับการพิจารณา");
   const note = str(d.note, 300);
   const name = fullName(u);
   await c.env.DB.prepare("UPDATE requests SET status = 'cancelled', history = ?, updated_at = ? WHERE id = ?")
@@ -548,7 +582,7 @@ async function cancelRequest(c, id) {
 }
 
 async function deleteRequest(c, id) {
-  await requireUser(c, ["admin"]);
+  await requireUser(c, MANAGERS);
   const r = await loadRequest(c.env, id);
   await c.env.DB.prepare("DELETE FROM requests WHERE id = ?").bind(id).run();
   if (!r.requester_id && r.requester_sign) await deleteFile(c.env, r.requester_sign);
@@ -557,18 +591,19 @@ async function deleteRequest(c, id) {
 
 /* ---------- users ---------- */
 async function staffList(c) {
-  await requireUser(c, ["deputy", "director", "admin"]);
+  await requireUser(c, ["deputy", "director", ...MANAGERS]);
   const { results } = await c.env.DB.prepare("SELECT * FROM users WHERE role = 'staff' AND active = 1 ORDER BY first_name").all();
   return results.map((u) => ({ id: u.id, name: fullName(u), position: u.position || "" }));
 }
 async function listUsers(c) {
-  await requireUser(c, ["admin"]);
+  await requireUser(c, MANAGERS);
   const { results } = await c.env.DB.prepare("SELECT * FROM users ORDER BY role, first_name").all();
   return results.map(pubUser);
 }
 async function saveUser(c) {
-  const me = await requireUser(c, ["admin"]);
+  const me = await requireUser(c, MANAGERS);
   const d = await body(c);
+  if (me.role !== "admin" && d.role === "admin") fail("เฉพาะผู้ดูแลระบบเท่านั้นที่กำหนดบทบาทผู้ดูแลระบบได้", 403);
   const username = str(d.username, 60).toLowerCase();
   if (!/^[a-z0-9._@-]{3,60}$/.test(username)) fail("ชื่อผู้ใช้ใช้ได้เฉพาะ a-z 0-9 . _ - @ อย่างน้อย 3 ตัว");
   if (!ROLE_NAMES[d.role]) fail("กรุณาเลือกบทบาท");
@@ -580,7 +615,8 @@ async function saveUser(c) {
   if (d.id) {
     const old = await c.env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(d.id).first();
     if (!old) fail("ไม่พบผู้ใช้", 404);
-    if (old.id === me.id && (d.role !== "admin" || d.active === false)) fail("ไม่สามารถลดสิทธิ์หรือระงับบัญชีของตนเองได้");
+    if (me.role !== "admin" && old.role === "admin") fail("เฉพาะผู้ดูแลระบบเท่านั้นที่แก้ไขบัญชีผู้ดูแลระบบได้", 403);
+    if (old.id === me.id && (d.role !== me.role || d.active === false)) fail("ไม่สามารถเปลี่ยนบทบาทหรือระงับบัญชีของตนเองได้");
     await c.env.DB.prepare("UPDATE users SET username = ?, prefix = ?, first_name = ?, last_name = ?, position = ?, department = ?, phone = ?, role = ?, active = ?, updated_at = ? WHERE id = ?")
       .bind(username, ...vals, t, d.id).run();
     if (d.password) {
@@ -599,8 +635,10 @@ async function saveUser(c) {
   return listUsers(c);
 }
 async function deleteUser(c, id) {
-  const me = await requireUser(c, ["admin"]);
+  const me = await requireUser(c, MANAGERS);
   if (id === me.id) fail("ไม่สามารถลบบัญชีของตนเองได้");
+  const target = await c.env.DB.prepare("SELECT role FROM users WHERE id = ?").bind(id).first();
+  if (target && target.role === "admin" && me.role !== "admin") fail("เฉพาะผู้ดูแลระบบเท่านั้นที่ลบบัญชีผู้ดูแลระบบได้", 403);
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id),
     c.env.DB.prepare("DELETE FROM users WHERE id = ?").bind(id)

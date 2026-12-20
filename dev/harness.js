@@ -11,7 +11,7 @@ class Stmt {
   _exec() { const st = db.prepare(this.sql); st.bind(this.args); const rows = []; while (st.step()) rows.push(st.getAsObject()); st.free(); return rows; }
   async first() { return this._exec()[0] || null; }
   async all() { return { results: this._exec() }; }
-  async run() { this._exec(); return { success: true }; }
+  async run() { this._exec(); return { success: true, meta: { changes: db.getRowsModified() } }; }
 }
 const DB = {
   prepare: (s) => new Stmt(s),

@@ -7,11 +7,13 @@
   var TH_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
   var TH_MON = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
   var STATUS_STYLE = {
+    pending_office: ["bg-info-container text-on-info-container", "bg-info", "fact_check"],
     pending_deputy: ["bg-warning-container text-on-warning-container", "bg-warning", "hourglass_top"],
     pending_director: ["bg-warning-container text-on-warning-container", "bg-warning", "hourglass_bottom"],
     approved: ["bg-light-secondary-container text-light-on-secondary-container", "bg-light-secondary", "task_alt"],
     done: ["bg-success-container text-on-success-container", "bg-success", "check_circle"],
     rejected: ["bg-light-error-container text-light-on-error-container", "bg-light-error", "cancel"],
+    returned: ["bg-light-error-container text-light-on-error-container", "bg-light-error", "undo"],
     cancelled: ["bg-light-surface-container-high text-light-on-surface-variant", "bg-light-outline", "block"]
   };
 
@@ -34,6 +36,8 @@
   function thDateTime(s) { if (!s) return "-"; var t = String(s).slice(11, 16); return thDate(s) + (t ? " " + t + " น." : ""); }
   function user() { return S.boot && S.boot.user; }
   function role() { return user() ? user().role : ""; }
+  // เจ้าหน้าที่สำนักงาน = สิทธิ์เท่าผู้ดูแลระบบ ยกเว้นตั้งค่าระบบ
+  function isManager(r) { r = r === undefined ? role() : r; return r === "admin" || r === "office"; }
   function cfg() { return S.boot.config; }
   function statusName(s) { return (S.boot.statuses || {})[s] || s; }
   function badge(s) {
@@ -109,6 +113,8 @@
   var BTN1 = "inline-flex items-center justify-center gap-2 px-5 py-2 min-h-[44px] rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-label-lg transition-colors duration-state-change disabled:opacity-60";
   var BTN2 = "inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface hover:bg-light-surface-container-low font-label text-label-lg transition-colors duration-state-change";
   var BTN3 = "inline-flex items-center justify-center gap-2 px-5 py-2 min-h-[44px] rounded bg-light-secondary text-light-on-secondary hover:opacity-90 font-label text-label-lg transition-colors duration-state-change";
+  // ปุ่มเน้นสีเหลืองทอง (สีประจำโรงเรียน) สำหรับการยื่นคำขอ
+  var BTN_ACCENT = "inline-flex items-center justify-center gap-2 px-5 py-2 min-h-[44px] rounded bg-accent text-on-accent hover:bg-accent-strong font-label text-label-lg shadow-sm transition-colors duration-state-change";
   var BTN_OK = "inline-flex items-center justify-center gap-2 px-5 py-2 min-h-[44px] rounded bg-success text-on-success hover:opacity-90 font-label text-label-lg";
   var BTN_DANGER = "inline-flex items-center justify-center gap-2 px-5 py-2 min-h-[44px] rounded bg-light-error text-light-on-error hover:opacity-90 font-label text-label-lg";
   var INPUT = "w-full px-3 py-2 min-h-[44px] rounded border border-light-outline bg-light-surface-container-lowest font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant/70 focus:border-light-primary focus:ring-1 focus:ring-light-primary";
@@ -129,11 +135,11 @@
   }
   function section(iconName, title, inner, extraHead) {
     return "<article class='" + CARD + " p-5 sm:p-8 flex flex-col gap-5'>" +
-      "<header class='flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-light-outline-variant'><div class='flex items-center gap-2'>" + icon(iconName, "!text-[22px] text-light-primary") +
+      "<header class='flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-light-outline-variant'><div class='flex items-center gap-2.5'><span class='w-9 h-9 rounded-md bg-light-secondary-container flex items-center justify-center shrink-0'>" + icon(iconName, "!text-[22px] text-light-primary") + "</span>" +
       "<h2 class='font-headline text-headline-md'>" + title + "</h2></div>" + (extraHead || "") + "</header>" + inner + "</article>";
   }
   function pageHead(title, sub, actions) {
-    return "<div class='flex flex-wrap items-end justify-between gap-3'><div class='flex flex-col gap-1'><h1 class='font-headline text-display-lg-mobile md:text-headline-lg'>" + esc(title) + "</h1>" +
+    return "<div class='flex flex-wrap items-end justify-between gap-3'><div class='flex flex-col gap-1'><span class='block w-12 h-1.5 rounded-full bg-accent mb-1'></span><h1 class='font-headline text-display-lg-mobile md:text-headline-lg text-navy'>" + esc(title) + "</h1>" +
       (sub ? "<p class='font-body text-body-md text-light-on-surface-variant'>" + sub + "</p>" : "") + "</div>" + (actions || "") + "</div>";
   }
   function empty(text, ic) {
@@ -220,12 +226,12 @@
     { id: "new", label: "ยื่นคำขอ", icon: "edit_document", show: function () { return true; } },
     { id: "track", label: "ติดตามคำขอ", icon: "manage_search", show: function (u) { return !u; } },
     { id: "my", label: "คำขอของฉัน", icon: "receipt_long", show: function (u) { return !!u; } },
-    { id: "approvals", label: "รอพิจารณา", icon: "approval", badge: "pending", show: function (u) { return u && (u.role === "deputy" || u.role === "director"); } },
+    { id: "approvals", label: function (u) { return u.role === "office" ? "รอตรวจสอบ" : "รอพิจารณา"; }, icon: "approval", badge: "pending", show: function (u) { return u && (u.role === "office" || u.role === "deputy" || u.role === "director"); } },
     { id: "tasks", label: "งานที่ได้รับมอบหมาย", icon: "assignment_turned_in", badge: "tasks", show: function (u) { return u && u.role === "staff"; } },
     { id: "all", label: "คำขอทั้งหมด", icon: "list_alt", show: function (u) { return u && u.role !== "user"; } },
     { id: "report", label: "รายงานสรุป", icon: "bar_chart", show: function (u) { return u && u.role !== "user"; } },
-    { head: "การจัดการระบบ", show: function (u) { return u && u.role === "admin"; } },
-    { id: "users", label: "จัดการผู้ใช้", icon: "group", show: function (u) { return u && u.role === "admin"; } },
+    { head: "การจัดการระบบ", show: function (u) { return u && isManager(u.role); } },
+    { id: "users", label: "จัดการผู้ใช้", icon: "group", show: function (u) { return u && isManager(u.role); } },
     { id: "settings", label: "ตั้งค่าระบบ", icon: "settings", show: function (u) { return u && u.role === "admin"; } },
     { head: "บัญชีผู้ใช้", show: function (u) { return !!u; } },
     { id: "profile", label: "ข้อมูลส่วนตัว / ลายเซ็น", icon: "account_circle", show: function (u) { return !!u; } }
@@ -234,16 +240,17 @@
     return "<div class='font-body text-label-sm text-light-on-surface-variant " + (cls || "") + "'><p>" + esc(COPYRIGHT) + "</p><p>" + esc(DEV) + "</p></div>";
   }
   function brandHtml() {
-    return "<div class='flex items-center gap-3'><div class='w-10 h-10 rounded bg-light-primary text-light-on-primary flex items-center justify-center shrink-0'>" + icon("restaurant", "!text-[22px]") + "</div>" +
-      "<div class='flex flex-col min-w-0'><span class='font-headline text-title-md leading-tight'>ขอความอนุเคราะห์อาหาร</span>" +
-      "<span class='font-body text-label-sm text-light-on-surface-variant truncate'>" + esc(cfg().schoolName || "") + "</span></div></div>";
+    return "<div class='flex items-center gap-3'><div class='w-10 h-10 rounded-md bg-accent text-navy flex items-center justify-center shrink-0 shadow-sm'>" + icon("restaurant", "!text-[22px]") + "</div>" +
+      "<div class='flex flex-col min-w-0'><span class='font-headline text-title-md leading-tight text-white'>ขอความอนุเคราะห์อาหาร</span>" +
+      "<span class='font-body text-label-sm text-blue-100 truncate'>" + esc(cfg().schoolName || "") + "</span></div></div>";
   }
+  var NAVY_BAR = "bg-gradient-to-r from-navy to-navy-2 border-b-4 border-accent";
   function sidebarHtml(active) {
     var u = user(), counts = S.boot.counts || {};
-    var h = "<div class='px-5 py-4 border-b border-light-outline-variant'>" + brandHtml() + "</div>";
+    var h = "<div class='px-5 py-4 " + NAVY_BAR + "'>" + brandHtml() + "</div>";
     if (u) {
       h += "<div class='mx-3 mt-3 p-3 rounded bg-light-surface-container-low border border-light-outline-variant flex items-center gap-3'>" +
-        "<div class='w-9 h-9 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0'>" + icon("person") + "</div>" +
+        "<div class='w-9 h-9 rounded-full bg-accent text-navy flex items-center justify-center shrink-0'>" + icon("person") + "</div>" +
         "<div class='min-w-0'><p class='font-label text-label-lg truncate'>" + esc(u.fullName) + "</p><p class='font-body text-label-sm text-light-on-surface-variant truncate'>" + esc(u.roleName) + "</p></div></div>";
     } else {
       h += "<div class='mx-3 mt-3 p-3 rounded bg-light-secondary-container text-light-on-secondary-container flex items-center gap-2 font-label text-label-sm'>" + icon("person_off", "!text-[18px]") + "ผู้ใช้ทั่วไป (ไม่ต้องล็อกอิน)</div>";
@@ -254,9 +261,9 @@
       if (m.head) { h += "<p class='px-3 pt-4 pb-1 font-label text-label-sm text-light-on-surface-variant'>" + m.head + "</p>"; return; }
       var on = m.id === active, n = m.badge ? counts[m.badge] : 0;
       h += "<a href='#/" + m.id + "' class='flex items-center gap-3 px-3 py-2.5 rounded font-label text-label-lg transition-colors duration-state-change " +
-        (on ? "bg-light-primary text-light-on-primary" : "text-light-on-surface hover:bg-light-surface-container-high") + "'>" +
-        icon(m.icon, on ? "fill-1" : "text-light-on-surface-variant") + "<span class='flex-1'>" + m.label + "</span>" +
-        (n ? "<span class='min-w-[22px] h-[22px] px-1.5 rounded-full " + (on ? "bg-light-on-primary text-light-primary" : "bg-light-error text-light-on-error") + " text-[12px] font-mono flex items-center justify-center'>" + n + "</span>" : "") + "</a>";
+        (on ? "bg-light-primary text-light-on-primary shadow-[inset_4px_0_0_#FACC15]" : "text-light-on-surface hover:bg-light-surface-container-high") + "'>" +
+        icon(m.icon, on ? "fill-1" : "text-light-primary") + "<span class='flex-1'>" + (typeof m.label === "function" ? m.label(u) : m.label) + "</span>" +
+        (n ? "<span class='min-w-[22px] h-[22px] px-1.5 rounded-full " + (on ? "bg-accent text-navy" : "bg-light-error text-light-on-error") + " text-[12px] font-mono flex items-center justify-center'>" + n + "</span>" : "") + "</a>";
     });
     h += "</nav><div class='px-3 py-3 border-t border-light-outline-variant flex flex-col gap-3'>";
     h += u ? "<button type='button' data-logout class='" + BTN2 + " w-full'>" + icon("logout", "text-light-error") + "ออกจากระบบ</button>"
@@ -269,8 +276,8 @@
       "<div class='min-h-screen lg:pl-72'>" +
       "<aside id='sidebar' class='fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] bg-light-surface-container-lowest border-r border-light-outline-variant flex flex-col -translate-x-full lg:translate-x-0 transition-transform duration-surface-enter ease-surface-enter'>" + sidebarHtml(active) + "</aside>" +
       "<div id='scrim' class='hidden fixed inset-0 z-30 bg-light-on-surface/40 lg:hidden'></div>" +
-      "<header class='lg:hidden sticky top-0 z-20 bg-light-surface-container-lowest/95 backdrop-blur border-b border-light-outline-variant px-3 py-2 flex items-center gap-2'>" +
-      "<button type='button' id='menu-btn' class='w-11 h-11 inline-flex items-center justify-center rounded hover:bg-light-surface-container-high' aria-label='เปิดเมนู'>" + icon("menu") + "</button>" +
+      "<header class='lg:hidden sticky top-0 z-20 " + NAVY_BAR + " px-3 py-2 flex items-center gap-2 shadow-md'>" +
+      "<button type='button' id='menu-btn' class='w-11 h-11 inline-flex items-center justify-center rounded text-white hover:bg-white/10' aria-label='เปิดเมนู'>" + icon("menu") + "</button>" +
       "<div class='flex-1 min-w-0'>" + brandHtml() + "</div></header>" +
       "<main id='main' class='w-full max-w-6xl mx-auto px-4 sm:px-8 py-6 sm:py-8 flex flex-col gap-6'>" + content + "</main>" +
       "<div class='lg:hidden px-4 pb-6 text-center'>" + footerHtml() + "</div></div>";
@@ -300,12 +307,12 @@
   }
   function home() {
     var r = role();
-    if (r === "deputy" || r === "director") return "approvals";
+    if (r === "office" || r === "deputy" || r === "director") return "approvals";
     if (r === "staff") return "tasks";
     return user() ? "calendar" : "login";
   }
   var VIEWS = {};
-  var NEED = { my: 1, approvals: ["deputy", "director"], tasks: ["staff"], all: ["admin", "deputy", "director", "staff"], report: ["admin", "deputy", "director", "staff"], users: ["admin"], settings: ["admin"], profile: 1 };
+  var NEED = { my: 1, approvals: ["office", "deputy", "director"], tasks: ["staff"], all: ["admin", "office", "deputy", "director", "staff"], report: ["admin", "office", "deputy", "director", "staff"], users: ["admin", "office"], settings: ["admin"], profile: 1 };
   function render() {
     var r = parseHash();
     if (S.boot.needsSetup && r.name !== "setup") return go("setup");
@@ -325,12 +332,12 @@
     var c = cfg();
     app.innerHTML =
       "<div class='min-h-screen flex flex-col bg-light-surface'>" +
-      "<header class='w-full bg-light-surface-container-lowest border-b border-light-outline-variant'><div class='max-w-6xl mx-auto px-4 sm:px-8 py-4 flex items-center justify-between gap-4'>" +
-      "<div class='flex items-center gap-3 min-w-0'><div class='w-10 h-10 rounded bg-light-primary text-light-on-primary flex items-center justify-center shrink-0'>" + icon("restaurant", "!text-[22px]") + "</div>" +
-      "<div class='flex flex-col min-w-0'><span class='font-headline text-title-md sm:text-headline-md leading-tight'>" + esc(c.systemName) + "</span><span class='font-body text-label-sm text-light-on-surface-variant'>" + esc(c.orgUnit) + "</span></div></div>" +
-      "<a href='#/calendar' class='hidden sm:inline-flex items-center gap-1 px-4 py-1 rounded-full bg-light-surface-container-low border border-light-outline-variant font-label text-label-sm text-light-on-surface-variant hover:bg-light-surface-container'>" + icon("calendar_month", "!text-[16px] text-light-primary") + "ดูปฏิทินภาพรวม</a></div></header>" +
+      "<header class='w-full " + NAVY_BAR + " shadow-md'><div class='max-w-6xl mx-auto px-4 sm:px-8 py-4 flex items-center justify-between gap-4'>" +
+      "<div class='flex items-center gap-3 min-w-0'><div class='w-11 h-11 rounded-md bg-accent text-navy flex items-center justify-center shrink-0 shadow-sm'>" + icon("restaurant", "!text-[24px]") + "</div>" +
+      "<div class='flex flex-col min-w-0'><span class='font-headline text-title-md sm:text-headline-md leading-tight text-white'>" + esc(c.systemName) + "</span><span class='font-body text-label-sm text-blue-100'>" + esc(c.orgUnit) + "</span></div></div>" +
+      "<a href='#/calendar' class='hidden sm:inline-flex items-center gap-1 px-4 py-1.5 rounded-full bg-white/10 border border-white/30 font-label text-label-sm text-white hover:bg-white/20 shrink-0'>" + icon("calendar_month", "!text-[16px] text-accent") + "ดูปฏิทินภาพรวม</a></div></header>" +
       "<main class='flex-1 w-full max-w-5xl mx-auto px-4 sm:px-8 py-8 sm:py-10 flex flex-col justify-center gap-8'>" +
-      "<div class='flex flex-col gap-1 max-w-2xl'><h1 class='font-headline text-display-lg-mobile md:text-display-lg text-balance'>เข้าสู่ระบบบริการอาหารว่างและอาหารกลางวัน</h1>" +
+      "<div class='flex flex-col gap-1 max-w-2xl'><span class='block w-14 h-1.5 rounded-full bg-accent mb-2'></span><h1 class='font-headline text-display-lg-mobile md:text-display-lg text-balance text-navy'>เข้าสู่ระบบบริการอาหารว่างและอาหารกลางวัน</h1>" +
       "<p class='font-body text-body-lg text-light-on-surface-variant'>สำหรับบุคลากร ผู้บริหาร เจ้าหน้าที่ และผู้ดูแลระบบ หรือยื่นคำขอสำหรับผู้ใช้ทั่วไปได้ทันทีโดยไม่ต้องเข้าสู่ระบบ</p></div>" +
       "<div class='grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch'>" +
       "<article class='lg:col-span-7 " + CARD + " p-6 sm:p-8 flex flex-col gap-6'>" +
@@ -347,13 +354,13 @@
         "<button type='button' id='pw-toggle' class='absolute right-1.5 w-9 h-9 inline-flex items-center justify-center rounded text-light-on-surface-variant hover:bg-light-surface-container-high' aria-label='แสดงรหัสผ่าน'>" + icon("visibility") + "</button></div>") +
       "<button type='submit' class='" + BTN1 + " w-full mt-2'>" + icon("login") + "เข้าสู่ระบบ</button>" +
       "<p class='font-body text-label-sm text-light-on-surface-variant'>ลืมรหัสผ่าน? กรุณาติดต่อผู้ดูแลระบบเพื่อตั้งรหัสผ่านใหม่</p></form></article>" +
-      "<article class='lg:col-span-5 rounded-md bg-light-surface-container-low border border-light-outline-variant p-6 sm:p-8 flex flex-col justify-between gap-6'>" +
-      "<div class='flex flex-col gap-5'><header class='flex flex-col gap-2'><span class='inline-flex items-center self-start gap-1 px-3 py-1 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm'>" + icon("bolt", "!text-[16px]") + "สำหรับผู้ใช้ทั่วไป</span>" +
+      "<article class='lg:col-span-5 rounded-md bg-light-surface-container-low border border-light-outline-variant border-t-4 border-t-accent p-6 sm:p-8 flex flex-col justify-between gap-6'>" +
+      "<div class='flex flex-col gap-5'><header class='flex flex-col gap-2'><span class='inline-flex items-center self-start gap-1 px-3 py-1 rounded-full bg-accent-container text-on-accent-container font-label text-label-sm'>" + icon("bolt", "!text-[16px]") + "สำหรับผู้ใช้ทั่วไป</span>" +
       "<h2 class='font-headline text-headline-lg'>ยื่นคำขอโดยไม่ต้องล็อกอิน</h2><p class='font-body text-body-md text-light-on-surface-variant'>ครู บุคลากร และกลุ่มสาระการเรียนรู้ สามารถกรอกแบบฟอร์มขอความอนุเคราะห์อาหารว่างและอาหารกลางวันได้ทันที</p></header>" +
       "<ul class='flex flex-col gap-4 border-t border-light-outline-variant pt-5'>" + [["กรอกข้อมูลผู้ขอและกิจกรรม", "ระบุชื่อ ตำแหน่ง กลุ่มสาระฯ จำนวนครูและนักเรียน"], ["ลงลายมือชื่อบนหน้าจอ", "วาดด้วยนิ้วหรือเมาส์ ระบบนำไปแสดงบนบันทึกข้อความ"], ["ติดตามสถานะและพิมพ์ PDF", "รับเลขที่คำขอและลิงก์ติดตามผลการพิจารณา"]].map(function (x) {
         return "<li class='flex items-start gap-2'>" + icon("check_circle", "text-light-secondary mt-0.5") + "<div class='flex flex-col'><span class='font-label text-label-lg'>" + x[0] + "</span><span class='font-body text-body-md text-light-on-surface-variant'>" + x[1] + "</span></div></li>";
       }).join("") + "</ul></div>" +
-      "<footer class='flex flex-col gap-2 pt-4 border-t border-light-outline-variant'><a href='#/new' class='" + BTN3 + " w-full min-h-[48px]'>" + icon("edit_document") + "เข้ากรอกแบบฟอร์มขอความอนุเคราะห์</a>" +
+      "<footer class='flex flex-col gap-2 pt-4 border-t border-light-outline-variant'><a href='#/new' class='" + BTN_ACCENT + " w-full min-h-[48px]'>" + icon("edit_document") + "เข้ากรอกแบบฟอร์มขอความอนุเคราะห์</a>" +
       "<div class='grid grid-cols-2 gap-2'><a href='#/calendar' class='" + BTN2 + "'>" + icon("calendar_month", "!text-[18px]") + "ปฏิทิน</a><a href='#/track' class='" + BTN2 + "'>" + icon("manage_search", "!text-[18px]") + "ติดตามคำขอ</a></div></footer></article></div></main>" +
       "<footer class='border-t border-light-outline-variant bg-light-surface-container-lowest py-4 text-center'>" + footerHtml() + "</footer></div>";
     $("#pw-toggle").addEventListener("click", function () {
@@ -396,7 +403,7 @@
     if (!S.cal) S.cal = { y: now.getFullYear(), m: now.getMonth(), sel: todayIso() };
     var main = shell("calendar",
       pageHead("ปฏิทินภาพรวมการขอความอนุเคราะห์อาหาร", "เลือกวันที่บนปฏิทินเพื่อดูรายการ หรือยื่นคำขอสำหรับวันนั้น",
-        "<a href='#/new' class='" + BTN1 + "'>" + icon("add_circle") + "ยื่นคำขอใหม่</a>") +
+        "<a href='#/new' class='" + BTN_ACCENT + "'>" + icon("add_circle") + "ยื่นคำขอใหม่</a>") +
       "<section id='kpi' class='grid grid-cols-3 gap-3 sm:gap-4'></section>" +
       "<article class='" + CARD + " overflow-hidden flex flex-col'>" +
       "<header class='px-3 sm:px-6 py-3 border-b border-light-outline-variant bg-light-surface-container-low flex flex-wrap items-center justify-between gap-3'>" +
@@ -404,7 +411,7 @@
       "<button type='button' id='cal-prev' class='w-9 h-9 inline-flex items-center justify-center rounded border border-light-outline-variant bg-light-surface-container-lowest hover:bg-light-surface-container-high' aria-label='เดือนก่อนหน้า'>" + icon("chevron_left") + "</button>" +
       "<button type='button' id='cal-today' class='px-3 min-h-[36px] rounded border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm hover:bg-light-surface-container-high'>วันนี้</button>" +
       "<button type='button' id='cal-next' class='w-9 h-9 inline-flex items-center justify-center rounded border border-light-outline-variant bg-light-surface-container-lowest hover:bg-light-surface-container-high' aria-label='เดือนถัดไป'>" + icon("chevron_right") + "</button></div></div>" +
-      "<div class='flex flex-wrap items-center gap-3'>" + [["bg-warning", "รอพิจารณา"], ["bg-light-secondary", "อนุมัติ รอดำเนินการ"], ["bg-success", "ดำเนินการแล้ว"], ["bg-light-error", "ไม่อนุมัติ"]].map(function (x) {
+      "<div class='flex flex-wrap items-center gap-3'>" + [["bg-info", "รอตรวจสอบ"], ["bg-warning", "รอพิจารณา"], ["bg-light-secondary", "อนุมัติ รอดำเนินการ"], ["bg-success", "ดำเนินการแล้ว"], ["bg-light-error", "ไม่อนุมัติ"]].map(function (x) {
         return "<span class='inline-flex items-center gap-1 font-label text-label-sm text-light-on-surface-variant'><span class='w-2.5 h-2.5 rounded-full " + x[0] + "'></span>" + x[1] + "</span>";
       }).join("") + "</div></header>" +
       "<div class='grid grid-cols-7 border-b border-light-outline-variant bg-light-surface-container-low'>" + ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."].map(function (d, i) {
@@ -592,7 +599,7 @@
       "<div class='w-full flex flex-col gap-1 text-left'><span class='font-label text-label-sm text-light-on-surface-variant'>ลิงก์ติดตามสถานะคำขอ (เก็บไว้เพื่อตรวจสอบผล)</span>" +
       "<div class='flex gap-2'><input readonly value='" + esc(link) + "' class='" + INPUT + " font-mono text-[13px]'><button type='button' id='copy' class='" + BTN2 + " shrink-0'>" + icon("content_copy") + "</button></div></div>" +
       "<div class='flex flex-wrap justify-center gap-2 pt-2'><a href='#/request/" + r.id + "' class='" + BTN2 + "'>" + icon("visibility") + "ดูรายละเอียด</a>" +
-      "<button type='button' id='print' class='" + BTN2 + "'>" + icon("print") + "พิมพ์ PDF</button><a href='#/new' class='" + BTN1 + "'>" + icon("add") + "ยื่นคำขอใหม่</a></div></div>");
+      "<button type='button' id='print' class='" + BTN2 + "'>" + icon("print") + "พิมพ์ PDF</button><a href='#/new' class='" + BTN_ACCENT + "'>" + icon("add") + "ยื่นคำขอใหม่</a></div></div>");
     $("#copy", main).addEventListener("click", function () {
       (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { toast("คัดลอกลิงก์แล้ว"); }, function () { $("input", main).select(); });
     });
@@ -640,10 +647,14 @@
     listView("my", "คำขอของฉัน", "รายการคำขอที่คุณยื่นผ่านบัญชีนี้", "mine", {
       emptyText: "ยังไม่มีคำขอ",
       tabs: [["all", "ทั้งหมด", function () { return true; }], ["pending", "กำลังพิจารณา", function (r) { return r.status.indexOf("pending") === 0; }],
-        ["ok", "อนุมัติแล้ว", function (r) { return r.status === "approved" || r.status === "done"; }], ["no", "ไม่อนุมัติ/ยกเลิก", function (r) { return r.status === "rejected" || r.status === "cancelled"; }]]
+        ["ok", "อนุมัติแล้ว", function (r) { return r.status === "approved" || r.status === "done"; }], ["no", "ไม่อนุมัติ/ส่งคืน/ยกเลิก", function (r) { return r.status === "rejected" || r.status === "returned" || r.status === "cancelled"; }]]
     });
   };
   VIEWS.approvals = function () {
+    if (role() === "office") {
+      listView("approvals", "คำขอรอตรวจสอบ", "ตรวจสอบความถูกต้องของคำขอก่อนเสนอรองผู้อำนวยการกลุ่มบริหารทั่วไป เรียงตามวันที่ใช้งาน", "pending", { emptyText: "ไม่มีคำขอที่รอตรวจสอบ" });
+      return;
+    }
     var who = role() === "deputy" ? "รองผู้อำนวยการกลุ่มบริหารทั่วไป" : "ผู้อำนวยการ";
     listView("approvals", "คำขอรอพิจารณา", "คำขอที่รอความเห็นของ" + who + " เรียงตามวันที่ใช้งาน", "pending", { emptyText: "ไม่มีคำขอที่รอพิจารณา" });
   };
@@ -724,7 +735,14 @@
     var dir = r.directorResult ? "<div class='flex flex-col gap-2'><p class='font-body text-body-md'>" + (r.directorResult === "approve" ? icon("check_circle", "text-success") + " <strong>อนุมัติ</strong>" : icon("cancel", "text-light-error") + " <strong>ไม่อนุมัติ</strong> เนื่องจาก " + esc(r.directorNote)) + "</p>" +
       "<div class='flex flex-wrap items-center gap-3'>" + signImg(r.directorSign) + "<span class='font-body text-label-sm text-light-on-surface-variant'>" + esc(r.directorName) + "<br>" + thDateTime(r.directorAt) + "</span></div></div>"
       : "<p class='font-body text-body-md text-light-on-surface-variant'>" + (r.status === "pending_director" ? "รอการพิจารณา" : "-") + "</p>";
+    var offs = r.history.filter(function (x) { return x.step === "office"; });
+    var off = offs.length ? offs[offs.length - 1] : null;
+    var offHtml = off ? "<p class='font-body text-body-md'>" + (off.result === "forward" ? icon("fact_check", "text-success") + " ตรวจสอบแล้ว <strong>เสนอรองผู้อำนวยการ</strong>" : icon("undo", "text-light-error") + " <strong>ส่งคืนผู้ขอ</strong>") +
+      (off.note ? " • " + esc(off.note) : "") + "</p><p class='font-body text-label-sm text-light-on-surface-variant'>" + esc(off.by) + " • " + thDateTime(off.at) + "</p>"
+      : "<p class='font-body text-body-md text-light-on-surface-variant'>" + (r.status === "pending_office" ? "รอการตรวจสอบ" : "-") + "</p>";
+    var showOff = off || r.status === "pending_office";
     h += section("verified_user", "ผลการพิจารณา",
+      (showOff ? "<div class='flex flex-col gap-1 pb-4 border-b border-light-outline-variant'><h3 class='font-label text-label-lg text-light-secondary'>การตรวจสอบของเจ้าหน้าที่สำนักงาน</h3>" + offHtml + "</div>" : "") +
       "<div class='flex flex-col gap-1'><h3 class='font-label text-label-lg text-light-secondary'>ความเห็นรองผู้อำนวยการกลุ่มบริหารทั่วไป</h3>" + dep + "</div>" +
       "<div class='flex flex-col gap-1 pt-4 border-t border-light-outline-variant'><h3 class='font-label text-label-lg text-light-secondary'>ความเห็นผู้อำนวยการโรงเรียน</h3>" + dir + "</div>" +
       (r.doneAt ? "<div class='flex flex-col gap-1 pt-4 border-t border-light-outline-variant'><h3 class='font-label text-label-lg text-success'>การดำเนินการ</h3><p class='font-body text-body-md'>" + icon("check_circle", "text-success") + " ดำเนินการเรียบร้อยโดย " + esc(r.doneBy) + " เมื่อ " + thDateTime(r.doneAt) + (r.doneNote ? "<br>หมายเหตุ: " + esc(r.doneNote) : "") + "</p></div>" : ""));
@@ -738,14 +756,15 @@
     main.innerHTML = h;
     $("#print", main).addEventListener("click", function () { window.printMemo(r, cfg(), S.boot.staff); });
     var act = $("#action", main);
-    if (rl === "deputy" && r.status === "pending_deputy") deputyPanel(act, r);
+    if (isManager(rl) && r.status === "pending_office") officePanel(act, r);
+    else if (rl === "deputy" && r.status === "pending_deputy") deputyPanel(act, r);
     else if (rl === "director" && r.status === "pending_director") directorPanel(act, r);
-    else if (r.status === "approved" && (rl === "admin" || (rl === "staff" && r.assignees.some(function (a) { return a.id === u.id; })))) donePanel(act, r);
-    var canCancel = u && ((rl === "admin" && r.status !== "done" && r.status !== "cancelled") || (r.requesterId === u.id && r.status === "pending_deputy"));
-    if (canCancel || rl === "admin") {
+    else if (r.status === "approved" && (isManager(rl) || (rl === "staff" && r.assignees.some(function (a) { return a.id === u.id; })))) donePanel(act, r);
+    var canCancel = u && ((isManager(rl) && r.status !== "done" && r.status !== "cancelled") || (r.requesterId === u.id && (r.status === "pending_office" || r.status === "pending_deputy")));
+    if (canCancel || isManager(rl)) {
       act.insertAdjacentHTML("beforeend", "<div class='flex flex-wrap justify-end gap-2 mt-6'>" +
         (canCancel ? "<button type='button' id='cancel-req' class='" + BTN2 + "'>" + icon("block", "text-light-error") + "ยกเลิกคำขอ</button>" : "") +
-        (rl === "admin" ? "<button type='button' id='del-req' class='" + BTN_DANGER + "'>" + icon("delete") + "ลบคำขอ</button>" : "") + "</div>");
+        (isManager(rl) ? "<button type='button' id='del-req' class='" + BTN_DANGER + "'>" + icon("delete") + "ลบคำขอ</button>" : "") + "</div>");
       if ($("#cancel-req", act)) $("#cancel-req", act).addEventListener("click", function () {
         confirmBox("ยกเลิกคำขอ", "ต้องการยกเลิกคำขอ \"" + r.activity + "\" ใช่หรือไม่?", "ยกเลิกคำขอ", true).then(function (ok) {
           if (ok) run(api("requests/" + r.id + "/cancel", { method: "POST", body: {} }), "ยกเลิกคำขอแล้ว").then(function (x) { drawDetail(main, x); }).catch(function () {});
@@ -785,6 +804,37 @@
         if (!ok) return;
         run(api(path, { method: "POST", body: d }), "บันทึกผลการพิจารณาเรียบร้อย").then(function (x) {
           return refreshBoot().then(function () { var main = shell(user() ? "" : "track", ""); drawDetail(main, x); });
+        }).catch(function () {});
+      });
+    });
+  }
+  function officePanel(act, r) {
+    act.innerHTML = "<article class='rounded-md bg-light-surface-container-low border-2 border-light-secondary p-5 sm:p-8 flex flex-col gap-5'>" +
+      "<header class='flex items-center gap-2 pb-2 border-b border-light-outline-variant'>" + icon("fact_check", "!text-[24px] text-light-secondary") + "<h2 class='font-headline text-headline-md'>ตรวจสอบคำขอ (เจ้าหน้าที่สำนักงาน)</h2></header>" +
+      "<p class='font-body text-body-md text-light-on-surface-variant'>ตรวจสอบชื่อผู้ขอ กิจกรรม วันเวลา สถานที่ และจำนวนคนให้ถูกต้อง ก่อนเสนอรองผู้อำนวยการกลุ่มบริหารทั่วไป หากข้อมูลไม่ถูกต้องให้ส่งคืนผู้ขอพร้อมเหตุผล</p>" +
+      "<form id='decide' class='flex flex-col gap-4'><div class='flex flex-wrap gap-3'>" + [["forward", "ตรวจสอบแล้ว เสนอรองผู้อำนวยการ", "text-success"], ["return", "ส่งคืนผู้ขอ (ข้อมูลไม่ถูกต้อง)", "text-light-error"]].map(function (o) {
+        return "<label class='inline-flex items-center gap-2 px-4 py-3 rounded border border-light-outline-variant bg-light-surface-container-lowest cursor-pointer has-[:checked]:border-light-secondary has-[:checked]:ring-1 has-[:checked]:ring-light-secondary'>" +
+          "<input type='radio' name='result' value='" + o[0] + "' class='w-5 h-5 border-light-outline " + o[2] + "'><span class='font-label text-label-lg'>" + o[1] + "</span></label>";
+      }).join("") + "</div>" +
+      field("<span id='note-label'>หมายเหตุถึงรองผู้อำนวยการ (ถ้ามี)</span>", input("note", "", "placeholder='เช่น ตรวจสอบงบประมาณแล้ว'")) +
+      "<div class='flex justify-end'><button class='" + BTN3 + " min-h-[48px] px-8'>" + icon("send") + "บันทึกผลการตรวจสอบ</button></div></form></article>";
+    var form = $("#decide", act);
+    $$("input[name=result]", form).forEach(function (x) {
+      x.addEventListener("change", function () {
+        var back = form.result.value === "return";
+        $("#note-label", form).innerHTML = back ? "เหตุผลที่ส่งคืน" + REQ : "หมายเหตุถึงรองผู้อำนวยการ (ถ้ามี)";
+        form.note.placeholder = back ? "เช่น จำนวนคนไม่ตรงกับโครงการ กรุณายื่นใหม่" : "เช่น ตรวจสอบงบประมาณแล้ว";
+      });
+    });
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var d = formData(form);
+      if (!d.result) { toast("กรุณาเลือกผลการตรวจสอบ", "warn"); return; }
+      if (d.result === "return" && !d.note) { toast("กรุณาระบุเหตุผลที่ส่งคืน", "warn"); return; }
+      confirmBox("ยืนยันผลการตรวจสอบ", d.result === "forward" ? "เสนอคำขอนี้ถึงรองผู้อำนวยการกลุ่มบริหารทั่วไป" : "ส่งคืนคำขอนี้ให้ผู้ขอ (ผู้ขอต้องยื่นคำขอใหม่)", "บันทึก").then(function (ok) {
+        if (!ok) return;
+        run(api("requests/" + r.id + "/office", { method: "POST", body: d }), "บันทึกผลการตรวจสอบเรียบร้อย").then(function (x) {
+          return refreshBoot().then(function () { var main = shell("", ""); drawDetail(main, x); });
         }).catch(function () {});
       });
     });
@@ -866,11 +916,11 @@
   VIEWS.users = function () {
     var main = shell("users", pageHead("จัดการผู้ใช้", "เพิ่ม/แก้ไขบัญชีผู้ใช้และกำหนดบทบาท", "<button type='button' id='add-user' class='" + BTN1 + "'>" + icon("person_add") + "เพิ่มผู้ใช้</button>") +
       "<div class='" + CARD + " p-4 font-body text-body-md text-light-on-surface-variant flex flex-col gap-1'>" +
-      "<p><strong>บทบาท:</strong> ครู/บุคลากร = ยื่นคำขอและดูคำขอของตนเอง • เจ้าหน้าที่ผู้ดำเนินการ = รับมอบหมายจัดเตรียมอาหาร • รองผู้อำนวยการ / ผู้อำนวยการ = พิจารณาและลงนาม • ผู้ดูแลระบบ = จัดการผู้ใช้และตั้งค่า</p></div>" +
+      "<p><strong>บทบาท:</strong> ครู/บุคลากร = ยื่นคำขอและดูคำขอของตนเอง • เจ้าหน้าที่สำนักงาน = ตรวจสอบคำขอก่อนเสนอรอง ผอ. และมีสิทธิ์เท่าผู้ดูแลระบบ ยกเว้นตั้งค่าระบบ • เจ้าหน้าที่ผู้ดำเนินการ = รับมอบหมายจัดเตรียมอาหาร • รองผู้อำนวยการ / ผู้อำนวยการ = พิจารณาและลงนาม • ผู้ดูแลระบบ = จัดการผู้ใช้และตั้งค่า</p></div>" +
       "<div id='users'></div>");
     var users = [];
     function draw() {
-      var groups = ["director", "deputy", "staff", "user", "admin"];
+      var groups = ["director", "deputy", "office", "staff", "user", "admin"];
       $("#users", main).innerHTML = groups.map(function (g) {
         var list = users.filter(function (x) { return x.role === g; });
         if (!list.length) return "";
@@ -879,8 +929,9 @@
             "<div class='flex-1 min-w-0'><p class='font-label text-label-lg truncate'>" + esc(x.fullName) + (x.active ? "" : " <span class='text-light-error'>(ระงับ)</span>") + "</p>" +
             "<p class='font-body text-label-sm text-light-on-surface-variant truncate'>" + esc(x.username) + " • " + esc(x.position || "-") + "</p>" +
             "<p class='font-body text-label-sm " + (x.signatureUrl ? "text-success" : "text-light-on-surface-variant") + "'>" + (x.signatureUrl ? "มีลายเซ็นแล้ว" : "ยังไม่มีลายเซ็น") + "</p></div>" +
-            "<button type='button' data-edit='" + x.id + "' class='w-10 h-10 inline-flex items-center justify-center rounded hover:bg-light-surface-container-high' aria-label='แก้ไข'>" + icon("edit", "text-light-secondary") + "</button>" +
-            (x.id === user().id ? "" : "<button type='button' data-del='" + x.id + "' class='w-10 h-10 inline-flex items-center justify-center rounded hover:bg-light-error-container' aria-label='ลบ'>" + icon("delete", "text-light-error") + "</button>") + "</div>";
+            // เจ้าหน้าที่สำนักงานแก้ไข/ลบบัญชีผู้ดูแลระบบไม่ได้
+            (x.role === "admin" && role() !== "admin" ? "" : "<button type='button' data-edit='" + x.id + "' class='w-10 h-10 inline-flex items-center justify-center rounded hover:bg-light-surface-container-high' aria-label='แก้ไข'>" + icon("edit", "text-light-secondary") + "</button>") +
+            (x.id === user().id || (x.role === "admin" && role() !== "admin") ? "" : "<button type='button' data-del='" + x.id + "' class='w-10 h-10 inline-flex items-center justify-center rounded hover:bg-light-error-container' aria-label='ลบ'>" + icon("delete", "text-light-error") + "</button>") + "</div>";
         }).join("") + "</div>";
       }).join("");
       $$("[data-edit]", main).forEach(function (b) { b.addEventListener("click", function () { edit(users.filter(function (x) { return x.id === b.getAttribute("data-edit"); })[0]); }); });
@@ -895,7 +946,7 @@
     }
     function edit(x) {
       x = x || { role: "user", active: true };
-      var roles = Object.keys(S.boot.roles).map(function (k) { return [k, S.boot.roles[k]]; });
+      var roles = Object.keys(S.boot.roles).filter(function (k) { return k !== "admin" || role() === "admin"; }).map(function (k) { return [k, S.boot.roles[k]]; });
       var m = modal(x.id ? "แก้ไขผู้ใช้" : "เพิ่มผู้ใช้", "<form class='grid grid-cols-1 sm:grid-cols-6 gap-4'>" +
         field("คำนำหน้า", input("prefix", x.prefix, "placeholder='นาง'"), "sm:col-span-2") + field("ชื่อ" + REQ, input("firstName", x.firstName, "required"), "sm:col-span-4") +
         field("นามสกุล", input("lastName", x.lastName), "sm:col-span-6") + field("ตำแหน่ง", input("position", x.position), "sm:col-span-3") + field("เบอร์โทร", input("phone", x.phone), "sm:col-span-3") +

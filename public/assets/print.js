@@ -130,10 +130,10 @@
     var sum = function (a, k) { return a.reduce(function (s, r) { return s + (+r[k] || 0); }, 0); };
     var b = "<div class='rp-head'><h3>รายงานสรุปการขอความอนุเคราะห์อาหารว่างและอาหารกลางวัน</h3><div>" + esc(cfg.schoolName || "") + "</div>" +
       "<div>ระหว่างวันที่ " + esc(thDate(from)) + " ถึง " + esc(thDate(to)) + "</div></div>";
-    b += "<table><tr><th>คำขอทั้งหมด</th><th>อนุมัติ/ดำเนินการแล้ว</th><th>รอพิจารณา</th><th>ไม่อนุมัติ/ยกเลิก</th><th>ครู (คน)</th><th>นักเรียน (คน)</th><th>รวม (คน)</th></tr>" +
+    b += "<table><tr><th>คำขอทั้งหมด</th><th>อนุมัติ/ดำเนินการแล้ว</th><th>รอพิจารณา</th><th>ไม่อนุมัติ/ส่งคืน/ยกเลิก</th><th>ครู (คน)</th><th>นักเรียน (คน)</th><th>รวม (คน)</th></tr>" +
       "<tr><td class='c'>" + rows.length + "</td><td class='c'>" + ok.length + "</td><td class='c'>" +
       rows.filter(function (r) { return r.status.indexOf("pending") === 0; }).length + "</td><td class='c'>" +
-      rows.filter(function (r) { return r.status === "rejected" || r.status === "cancelled"; }).length + "</td><td class='c'>" +
+      rows.filter(function (r) { return r.status === "rejected" || r.status === "returned" || r.status === "cancelled"; }).length + "</td><td class='c'>" +
       sum(ok, "teachers") + "</td><td class='c'>" + sum(ok, "students") + "</td><td class='c'>" + sum(ok, "total") + "</td></tr></table>";
     b += "<div class='small'>* จำนวนคนนับเฉพาะคำขอที่อนุมัติ/ดำเนินการแล้ว</div>";
     var byDep = {};
