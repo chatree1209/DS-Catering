@@ -1017,10 +1017,18 @@
         section("location_on", "สถานที่ (ตัวเลือกในแบบฟอร์มคำขอ)", field("หนึ่งบรรทัดต่อหนึ่งรายการ", "<textarea name='locations' rows='10' class='" + INPUT + "' placeholder='เช่น ห้องประชุมพระยอด&#10;หอประชุมโรงเรียน'>" + esc((s.locations || []).join("\n")) + "</textarea>") +
           "<p class='font-body text-label-sm text-light-on-surface-variant'>ผู้ขอเลือกจากรายการนี้ได้ หากไม่มีสถานที่ที่ต้องการ ให้เลือก \"อื่นๆ (ระบุเอง)\" แล้วพิมพ์เอง</p>") + "</div>" +
         section("send", "แจ้งเตือน Telegram", "<label class='inline-flex items-center gap-2 font-label text-label-lg'><input type='checkbox' name='tg' " + (s.telegramEnabled === "true" ? "checked" : "") + " class='w-5 h-5 rounded-sm border-light-outline text-light-primary'>เปิดใช้งานการแจ้งเตือน</label>" +
-          "<div class='grid grid-cols-1 md:grid-cols-2 gap-4'>" + field("Bot Token", input("telegramToken", s.telegramToken, "autocomplete='off' placeholder='123456:ABC...'")) +
-          field("Chat ID (หลายกลุ่มคั่นด้วย ,)", input("telegramChatId", s.telegramChatId, "placeholder='-100xxxxxxxxxx'")) + "</div>" +
-          "<div><button type='button' id='tg-test' class='" + BTN2 + "'>" + icon("send") + "ทดสอบส่งข้อความ</button></div>" +
-          "<p class='font-body text-label-sm text-light-on-surface-variant'>ระบบจะแจ้งเตือนเมื่อมีคำขอใหม่ เมื่อรอง ผอ./ผอ. พิจารณา และเมื่อดำเนินการเรียบร้อย • ที่เก็บไฟล์ลายเซ็นปัจจุบัน: " + esc(s.storage) + "</p>") +
+          field("Bot Token", input("telegramToken", s.telegramToken, "autocomplete='off' placeholder='123456:ABC...'")) +
+          "<div class='grid grid-cols-1 md:grid-cols-2 gap-4'>" +
+          "<div class='flex flex-col gap-2 rounded border border-light-outline-variant p-4'>" +
+          field("กลุ่มหลัก: Chat ID (หลายกลุ่มคั่นด้วย ,)", input("telegramChatId", s.telegramChatId, "placeholder='-100xxxxxxxxxx'")) +
+          "<p class='font-body text-label-sm text-light-on-surface-variant'>แจ้งทันทีเมื่อผู้ใช้ยื่นคำขอใหม่ และแจ้งทุกขั้นตอนต่อจากนั้น ได้แก่ เจ้าหน้าที่ตรวจสอบ รอง ผอ./ผอ. พิจารณา ดำเนินการเรียบร้อย และยกเลิก</p>" +
+          "<div><button type='button' id='tg-test' class='" + BTN2 + "'>" + icon("send") + "ทดสอบกลุ่มหลัก</button></div></div>" +
+          "<div class='flex flex-col gap-2 rounded border border-light-outline-variant p-4'>" +
+          field("กลุ่มย่อยครูผู้ดำเนินการ: Chat ID", input("telegramStaffChatId", s.telegramStaffChatId, "placeholder='-100xxxxxxxxxx (เว้นว่าง = ไม่แจ้ง)'")) +
+          "<p class='font-body text-label-sm text-light-on-surface-variant'>แจ้งเมื่อรองผู้อำนวยการมอบหมายครูดำเนินการ (พร้อมรายชื่อครู) เมื่อผู้อำนวยการอนุมัติ/ไม่อนุมัติ และเมื่อคำขอที่มอบหมายแล้วถูกยกเลิก</p>" +
+          "<div><button type='button' id='tg-test-staff' class='" + BTN2 + "'>" + icon("send") + "ทดสอบกลุ่มครู</button></div></div></div>" +
+          (s.telegramLastError ? "<p class='rounded border border-light-error bg-light-error-container text-light-on-error-container p-3 font-body text-body-md'>" + icon("error") + " ส่งแจ้งเตือนไม่สำเร็จครั้งล่าสุด: " + esc(s.telegramLastError) + "<br><span class='text-label-sm'>ตรวจสอบว่าเพิ่มบอทเข้ากลุ่มแล้ว และ Chat ID ถูกต้อง จากนั้นกดทดสอบ (ข้อความนี้จะหายเมื่อทดสอบสำเร็จ)</span></p>" : "") +
+          "<p class='font-body text-label-sm text-light-on-surface-variant'>วิธีหา Chat ID: เพิ่มบอทเข้ากลุ่ม ส่งข้อความในกลุ่ม แล้วเปิด https://api.telegram.org/bot&lt;Token&gt;/getUpdates ดูค่า chat.id (กลุ่มมักขึ้นต้นด้วย -) • ที่เก็บไฟล์ลายเซ็นปัจจุบัน: " + esc(s.storage) + "</p>") +
         section("mail", "แจ้งเตือนทางอีเมลถึงผู้ขอ", "<label class='inline-flex items-center gap-2 font-label text-label-lg'><input type='checkbox' name='em' " + (s.emailEnabled === "true" ? "checked" : "") + " class='w-5 h-5 rounded-sm border-light-outline text-light-primary'>เปิดใช้งาน: ส่งอีเมลถึงผู้ขอเมื่อผู้อำนวยการอนุมัติคำขอ</label>" +
           "<p class='font-body text-body-md text-light-on-surface-variant'>เมื่อเปิดใช้งาน แบบฟอร์มคำขอจะมีช่อง \"อีเมลสำหรับรับแจ้งผล\" (ผู้ที่ล็อกอินจะใช้อีเมลในข้อมูลส่วนตัวอัตโนมัติ) ระบบส่งอีเมลผ่าน Google Apps Script ด้วย Gmail ของโรงเรียน ไม่มีค่าใช้จ่าย (ประมาณ 100 ฉบับ/วัน)</p>" +
           "<div class='grid grid-cols-1 md:grid-cols-2 gap-4'>" +
@@ -1054,8 +1062,10 @@
         run(api("settings/email-test", { method: "POST", body: { to: form.emailTestTo.value, emailGasUrl: form.emailGasUrl.value, emailSecret: form.emailSecret.value, emailSenderName: form.emailSenderName.value } }))
           .then(function (x) { toast("ส่งอีเมลทดสอบสำเร็จ กรุณาตรวจกล่องจดหมาย (รวมถึงจดหมายขยะ)" + (x && x.remaining != null ? " • โควตาวันนี้เหลือ " + x.remaining + " ฉบับ" : "")); }).catch(function () {});
       });
-      $("#tg-test", main).addEventListener("click", function () {
-        run(api("settings/telegram-test", { method: "POST", body: { telegramToken: form.telegramToken.value, telegramChatId: form.telegramChatId.value } }), "ส่งข้อความทดสอบสำเร็จ").catch(function () {});
+      ["", "staff"].forEach(function (target) {
+        $(target ? "#tg-test-staff" : "#tg-test", main).addEventListener("click", function () {
+          run(api("settings/telegram-test", { method: "POST", body: { target: target, telegramToken: form.telegramToken.value, telegramChatId: form.telegramChatId.value, telegramStaffChatId: form.telegramStaffChatId.value } }), "ส่งข้อความทดสอบสำเร็จ").catch(function () {});
+        });
       });
       form.addEventListener("submit", function (e) {
         e.preventDefault();

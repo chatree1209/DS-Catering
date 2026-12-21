@@ -23,7 +23,7 @@ const TYPES = ["อาหารว่าง", "อาหารกลางวั
 const TH_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 // PBKDF2 รอบน้อยพอให้อยู่ในงบ CPU 10 ms ของ Workers แผนฟรี แต่ยังมี salt ต่อผู้ใช้
 const PBKDF2_ITER = 10000;
-const CONFIG_KEYS = ["systemName", "schoolName", "orgUnit", "subject", "reqNoPrefix", "deputyName", "deputyTitle", "directorName", "directorTitle", "sessionHours", "telegramEnabled", "telegramToken", "telegramChatId", "siteUrl", "emailEnabled", "emailGasUrl", "emailSecret", "emailSenderName"];
+const CONFIG_KEYS = ["systemName", "schoolName", "orgUnit", "subject", "reqNoPrefix", "deputyName", "deputyTitle", "directorName", "directorTitle", "sessionHours", "telegramEnabled", "telegramToken", "telegramChatId", "telegramStaffChatId", "siteUrl", "emailEnabled", "emailGasUrl", "emailSecret", "emailSenderName"];
 const PUBLIC_CONFIG_KEYS = ["systemName", "schoolName", "orgUnit", "subject", "reqNoPrefix", "deputyName", "deputyTitle", "directorName", "directorTitle", "emailEnabled"];
 const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
 // รับเฉพาะลิงก์ Web app ของ Google Apps Script (กันการส่งข้อมูลไปที่อื่น)
@@ -441,7 +441,7 @@ async function createRequest(c) {
     }
   }
   const row = await loadRequest(c.env, id);
-  notify(c, cfg, row, "📝 <b>คำขอใหม่</b>", STATUS_NAMES[startStatus]);
+  notify(c, cfg, row, "📝 <b>คำขอใหม่</b>", "ยื่นคำขอเมื่อ " + t + " • " + STATUS_NAMES[startStatus]);
   return outRequest(row);
 }
 
@@ -567,8 +567,10 @@ async function deputyAction(c, id) {
     addHistory(r, name + " (รองผู้อำนวยการ)", result === "approve" ? "เห็นควรอนุเคราะห์" : "ไม่อนุเคราะห์", note), nowText(), id).run();
   const row = await loadRequest(c.env, id);
   const cfg = await getConfig(c.env);
-  if (result === "approve") notify(c, cfg, row, "📨 <b>รองผู้อำนวยการเห็นควรอนุเคราะห์</b>", "รอผู้อำนวยการพิจารณา");
-  else notify(c, cfg, row, "⛔ <b>ไม่อนุเคราะห์</b> (รองผู้อำนวยการ)", "เหตุผล: " + note);
+  if (result === "approve") {
+    notify(c, cfg, row, "📨 <b>รองผู้อำนวยการเห็นควรอนุเคราะห์</b>", "มอบหมายให้ " + assigneeNames(row) + " • รอผู้อำนวยการพิจารณา");
+    notifyStaff(c, cfg, row, "📢 <b>มอบหมายงานจัดเตรียมอาหาร</b>", "รองผู้อำนวยการมอบหมายให้: " + assigneeNames(row) + (note ? " • หมายเหตุ: " + note : "") + " • รอผู้อำนวยการอนุมัติ");
+  } else notify(c, cfg, row, "⛔ <b>ไม่อนุเคราะห์</b> (รองผู้อำนวยการ)", "เหตุผล: " + note);
   return outRequest(row);
 }
 
@@ -590,10 +592,13 @@ async function directorAction(c, id) {
   const row = await loadRequest(c.env, id);
   const cfg = await getConfig(c.env);
   if (result === "approve") {
-    const who = safeJson(row.assignees, []).map((a) => a.name).join(", ");
-    notify(c, cfg, row, "✅ <b>ผู้อำนวยการอนุมัติแล้ว</b>", "มอบหมายให้ " + (who || "-") + " ดำเนินการ");
+    notify(c, cfg, row, "✅ <b>ผู้อำนวยการอนุมัติแล้ว</b>", "มอบหมายให้ " + assigneeNames(row) + " ดำเนินการ");
+    notifyStaff(c, cfg, row, "✅ <b>ผู้อำนวยการอนุมัติแล้ว เริ่มดำเนินการได้</b>", "ผู้ดำเนินการ: " + assigneeNames(row) + (note ? " • หมายเหตุ: " + note : ""));
     if (cfg.emailEnabled === "true" && row.email) c.waitUntil(emailApproved(c, cfg, row));
-  } else notify(c, cfg, row, "⛔ <b>ไม่อนุมัติ</b> (ผู้อำนวยการ)", "เหตุผล: " + note);
+  } else {
+    notify(c, cfg, row, "⛔ <b>ไม่อนุมัติ</b> (ผู้อำนวยการ)", "เหตุผล: " + note);
+    notifyStaff(c, cfg, row, "⛔ <b>ผู้อำนวยการไม่อนุมัติ งานนี้ไม่ต้องดำเนินการ</b>", "เหตุผล: " + note);
+  }
   return outRequest(row);
 }
 
@@ -628,6 +633,8 @@ async function cancelRequest(c, id) {
   const row = await loadRequest(c.env, id);
   const cfg = await getConfig(c.env);
   notify(c, cfg, row, "🚫 <b>ยกเลิกคำขอ</b>", "โดย " + name + (note ? " : " + note : ""));
+  // ครูได้รับแจ้งมอบหมายไปแล้ว ต้องแจ้งยกเลิกในกลุ่มครูด้วย
+  if (r.status === "pending_director" || r.status === "approved") notifyStaff(c, cfg, row, "🚫 <b>ยกเลิกคำขอ งานนี้ไม่ต้องดำเนินการ</b>", "โดย " + name + (note ? " : " + note : ""));
   return outRequest(row);
 }
 
@@ -732,6 +739,7 @@ async function getSettings(c) {
   CONFIG_KEYS.forEach((k) => { o[k] = cfg[k] || ""; });
   o.garudaUrl = publicConfig(cfg).garudaUrl;
   o.storage = c.env.BUCKET ? "R2" : "D1";
+  o.telegramLastError = cfg.telegramLastError || "";
   const deps = await c.env.DB.prepare("SELECT name FROM departments ORDER BY sort, id").all();
   o.departments = deps.results.map((r) => r.name);
   o.locations = parseLocations(cfg);
@@ -806,20 +814,35 @@ function requestMessage(cfg, r, title, extra, origin) {
   if (site) lines.push("", "🔗 " + site + "/#/request/" + r.id);
   return lines.join("\n");
 }
+const assigneeNames = (r) => safeJson(r.assignees, []).map((a) => a.name).join(", ") || "-";
+// ส่งเบื้องหลัง ถ้าส่งไม่สำเร็จให้จดข้อผิดพลาดล่าสุดไว้ แสดงในหน้าตั้งค่า
+function tgPost(c, cfg, chatIds, text) {
+  if (cfg.telegramEnabled !== "true" || !cfg.telegramToken || !String(chatIds || "").trim()) return;
+  c.waitUntil(sendTelegram(cfg.telegramToken, chatIds, text).catch((e) => {
+    const msg = String((e && e.message) || e).split(cfg.telegramToken).join("***").slice(0, 300);
+    return c.env.DB.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('telegramLastError', ?)").bind(nowText() + " • " + msg).run().catch(() => {});
+  }));
+}
+// กลุ่มหลัก: ทุกขั้นตอน ตั้งแต่ยื่นคำขอ
 function notify(c, cfg, r, title, extra) {
-  if (cfg.telegramEnabled !== "true" || !cfg.telegramToken || !cfg.telegramChatId) return;
-  const text = requestMessage(cfg, r, title, extra, c.url.origin);
-  c.waitUntil(sendTelegram(cfg.telegramToken, cfg.telegramChatId, text).catch(() => {}));
+  tgPost(c, cfg, cfg.telegramChatId, requestMessage(cfg, r, title, extra, c.url.origin));
+}
+// กลุ่มย่อยครูผู้ดำเนินการ: เมื่อรองผู้อำนวยการมอบหมาย และผลการพิจารณาของผู้อำนวยการ
+function notifyStaff(c, cfg, r, title, extra) {
+  tgPost(c, cfg, cfg.telegramStaffChatId, requestMessage(cfg, r, title, extra, c.url.origin));
 }
 async function testTelegram(c) {
   const u = await requireUser(c, ["admin"]);
   const d = await body(c);
   const cfg = await getConfig(c.env);
+  const staff = d.target === "staff";
   const token = str(d.telegramToken, 200) || cfg.telegramToken;
-  const chat = str(d.telegramChatId, 300) || cfg.telegramChatId;
+  const chat = staff ? (str(d.telegramStaffChatId, 300) || cfg.telegramStaffChatId) : (str(d.telegramChatId, 300) || cfg.telegramChatId);
+  if (!chat) fail(staff ? "กรุณากรอก Chat ID ของกลุ่มครูผู้ดำเนินการ" : "กรุณากรอก Chat ID ของกลุ่มหลัก");
   try {
-    await sendTelegram(token, chat, "✅ <b>ทดสอบการแจ้งเตือน</b>\n" + tgEsc(cfg.systemName || "") + "\nเชื่อมต่อ Telegram สำเร็จ\nโดย " + tgEsc(fullName(u)) + " เมื่อ " + nowText());
-  } catch (e) { fail(e.message); }
+    await sendTelegram(token, chat, "✅ <b>ทดสอบการแจ้งเตือน" + (staff ? " (กลุ่มครูผู้ดำเนินการ)" : " (กลุ่มหลัก)") + "</b>\n" + tgEsc(cfg.systemName || "") + "\nเชื่อมต่อ Telegram สำเร็จ\nโดย " + tgEsc(fullName(u)) + " เมื่อ " + nowText());
+  } catch (e) { fail(String(e.message).split(token).join("***")); }
+  await c.env.DB.prepare("DELETE FROM config WHERE key = 'telegramLastError'").run();
   return true;
 }
 
