@@ -25,6 +25,13 @@ globalThis.tailwind.config = {
         'on-info': '#FFFFFF',
         'info-container': '#EDE9FE',
         'on-info-container': '#4C1D95',
+        // สีสถานะคำขอ (เรียงตามขั้นตอน): ส้ม=รอเจ้าหน้าที่ตรวจสอบ, เหลืองทอง=รอรอง ผอ./ผอ., เขียวอ่อน=อนุมัติแล้ว, น้ำเงิน=ดำเนินการเรียบร้อย
+        'st-office': '#EA580C', 'st-office-bg': '#FFEDD5', 'st-office-fg': '#9A3412', 'st-office-line': '#FDBA74',
+        'st-wait': '#CA8A04', 'st-wait-bg': '#FEF9C3', 'st-wait-fg': '#854D0E', 'st-wait-line': '#FDE047',
+        'st-ok': '#16A34A', 'st-ok-bg': '#DCFCE7', 'st-ok-fg': '#166534', 'st-ok-line': '#86EFAC',
+        'st-done': '#1D4ED8', 'st-done-bg': '#DBEAFE', 'st-done-fg': '#1E3A8A', 'st-done-line': '#93C5FD',
+        'st-no': '#DC2626', 'st-no-bg': '#FEE2E2', 'st-no-fg': '#991B1B', 'st-no-line': '#FCA5A5',
+        'st-off': '#64748B', 'st-off-bg': '#F1F5F9', 'st-off-fg': '#475569', 'st-off-line': '#CBD5E1',
         'light-primary': '#1D4ED8',
         'light-on-primary': '#FFFFFF',
         'light-primary-container': '#1E40AF',

@@ -6,15 +6,17 @@
   var DEV = "Dev by Cholawin Dechahiranyapat.";
   var TH_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
   var TH_MON = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+  // [ป้าย, จุดสี, ไอคอน, แถบซ้าย] ชุดสี st-* อยู่ใน tw-config.js
+  function stl(k, ic) { return ["bg-st-" + k + "-bg text-st-" + k + "-fg ring-1 ring-inset ring-st-" + k + "-line", "bg-st-" + k, ic, "border-l-st-" + k]; }
   var STATUS_STYLE = {
-    pending_office: ["bg-info-container text-on-info-container", "bg-info", "fact_check"],
-    pending_deputy: ["bg-warning-container text-on-warning-container", "bg-warning", "hourglass_top"],
-    pending_director: ["bg-warning-container text-on-warning-container", "bg-warning", "hourglass_bottom"],
-    approved: ["bg-light-secondary-container text-light-on-secondary-container", "bg-light-secondary", "task_alt"],
-    done: ["bg-success-container text-on-success-container", "bg-success", "check_circle"],
-    rejected: ["bg-light-error-container text-light-on-error-container", "bg-light-error", "cancel"],
-    returned: ["bg-light-error-container text-light-on-error-container", "bg-light-error", "undo"],
-    cancelled: ["bg-light-surface-container-high text-light-on-surface-variant", "bg-light-outline", "block"]
+    pending_office: stl("office", "fact_check"),
+    pending_deputy: stl("wait", "hourglass_top"),
+    pending_director: stl("wait", "hourglass_bottom"),
+    approved: stl("ok", "task_alt"),
+    done: stl("done", "check_circle"),
+    rejected: stl("no", "cancel"),
+    returned: stl("no", "undo"),
+    cancelled: stl("off", "block")
   };
 
   var S = { boot: null, token: localStorage.getItem("dsc_token") || "", cal: null };
@@ -411,8 +413,8 @@
       "<button type='button' id='cal-prev' class='w-9 h-9 inline-flex items-center justify-center rounded border border-light-outline-variant bg-light-surface-container-lowest hover:bg-light-surface-container-high' aria-label='เดือนก่อนหน้า'>" + icon("chevron_left") + "</button>" +
       "<button type='button' id='cal-today' class='px-3 min-h-[36px] rounded border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm hover:bg-light-surface-container-high'>วันนี้</button>" +
       "<button type='button' id='cal-next' class='w-9 h-9 inline-flex items-center justify-center rounded border border-light-outline-variant bg-light-surface-container-lowest hover:bg-light-surface-container-high' aria-label='เดือนถัดไป'>" + icon("chevron_right") + "</button></div></div>" +
-      "<div class='flex flex-wrap items-center gap-3'>" + [["bg-info", "รอตรวจสอบ"], ["bg-warning", "รอพิจารณา"], ["bg-light-secondary", "อนุมัติ รอดำเนินการ"], ["bg-success", "ดำเนินการแล้ว"], ["bg-light-error", "ไม่อนุมัติ"]].map(function (x) {
-        return "<span class='inline-flex items-center gap-1 font-label text-label-sm text-light-on-surface-variant'><span class='w-2.5 h-2.5 rounded-full " + x[0] + "'></span>" + x[1] + "</span>";
+      "<div class='flex flex-wrap items-center gap-3'>" + [["pending_office", "รอตรวจสอบ"], ["pending_deputy", "รอพิจารณา"], ["approved", "อนุมัติ รอดำเนินการ"], ["done", "ดำเนินการแล้ว"], ["rejected", "ไม่อนุมัติ"]].map(function (x) {
+        return "<span class='inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface'><span class='w-3 h-3 rounded-full " + STATUS_STYLE[x[0]][1] + "'></span>" + x[1] + "</span>";
       }).join("") + "</div></header>" +
       "<div class='grid grid-cols-7 border-b border-light-outline-variant bg-light-surface-container-low'>" + ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."].map(function (d, i) {
         return "<div class='py-2 text-center font-label text-label-sm " + (i === 0 ? "text-light-error" : i === 6 ? "text-light-secondary" : "text-light-on-surface-variant") + "'>" + d + "</div>";
@@ -433,13 +435,14 @@
       for (var i = 0; i < cells; i++) {
         var dn = i - first + 1, edge = "border-light-outline-variant " + (i % 7 ? "border-l " : "") + (i >= 7 ? "border-t" : "");
         if (dn < 1 || dn > days) { h += "<div class='min-h-[64px] sm:min-h-[112px] bg-light-surface-container-low/60 " + edge + "'></div>"; continue; }
-        var ds = c.y + "-" + pad2(c.m + 1) + "-" + pad2(dn), list = by[ds] || [], isT = ds === today, isS = ds === c.sel;
-        h += "<div role='button' tabindex='0' data-day='" + ds + "' class='group min-h-[64px] sm:min-h-[112px] p-1 sm:p-2 flex flex-col gap-1 cursor-pointer hover:bg-light-surface-container-low transition-colors " + edge + (isS ? " !bg-light-surface-variant/50 ring-2 ring-inset ring-light-primary" : "") + "'>" +
+        var ds = c.y + "-" + pad2(c.m + 1) + "-" + pad2(dn), list = by[ds] || [], isT = ds === today, isS = ds === c.sel, wk = i % 7 === 0 || i % 7 === 6;
+        h += "<div role='button' tabindex='0' data-day='" + ds + "' class='group min-h-[64px] sm:min-h-[112px] p-1 sm:p-2 flex flex-col gap-1 cursor-pointer hover:bg-light-surface-container-low transition-colors " + (wk ? "bg-light-surface-container-low/40 " : "") + edge + (isS ? " !bg-light-surface-variant/50 ring-2 ring-inset ring-light-primary" : "") + "'>" +
           "<div class='flex items-center justify-between'><span class='" + (isT ? "inline-flex items-center justify-center w-7 h-7 rounded-full bg-light-primary text-light-on-primary" : "px-1") + " font-mono text-label-sm sm:text-body-md tabular-nums'>" + dn + "</span>" +
           "<span class='hidden sm:inline opacity-0 group-hover:opacity-100 font-label text-label-sm text-light-primary'>+ ขออาหาร</span></div>";
         h += "<div class='flex flex-wrap gap-1 sm:hidden px-1'>" + list.slice(0, 4).map(function (e) { return "<span class='w-2 h-2 rounded-full " + (STATUS_STYLE[e.status] || STATUS_STYLE.cancelled)[1] + "'></span>"; }).join("") + "</div>";
         h += "<div class='hidden sm:flex flex-col gap-1'>" + list.slice(0, 3).map(function (e) {
-          return "<div class='px-1.5 py-0.5 rounded-sm text-label-sm font-label truncate " + (STATUS_STYLE[e.status] || STATUS_STYLE.cancelled)[0] + "' title='" + esc(e.activity) + "'>" + esc(e.timeStart) + " " + esc(e.activity) + "</div>";
+          var st = STATUS_STYLE[e.status] || STATUS_STYLE.cancelled;
+          return "<div class='pl-1.5 pr-1 py-0.5 rounded-sm border-l-[3px] text-label-sm font-label truncate " + st[0].replace(/ ring-\S+/g, "") + " " + st[3] + "' title='" + esc(e.activity) + " • " + esc(statusName(e.status)) + "'><span class='font-mono tabular-nums'>" + esc(e.timeStart) + "</span> " + esc(e.activity) + "</div>";
         }).join("") + (list.length > 3 ? "<span class='font-label text-label-sm text-light-on-surface-variant px-1'>+" + (list.length - 3) + " รายการ</span>" : "") + "</div></div>";
       }
       $("#cal-grid", main).innerHTML = h;
@@ -472,8 +475,9 @@
         "<span class='inline-flex items-center gap-1'>" + icon("location_on", "!text-[16px]") + esc(e.location) + "</span>" +
         "<span class='inline-flex items-center gap-1'>" + icon("groups", "!text-[16px]") + e.total + " คน</span></div>" +
         "<p class='font-body text-label-sm text-light-on-surface-variant'>" + esc(e.department) + " • " + esc((e.types || []).join(", ")) + "</p>";
-      return e.id ? "<a href='#/request/" + e.id + "' class='" + CARD + " p-4 flex flex-col gap-2 hover:border-light-primary'>" + inner + "</a>"
-        : "<div class='" + CARD + " p-4 flex flex-col gap-2'>" + inner + "</div>";
+      var stripe = " border-l-4 " + (STATUS_STYLE[e.status] || STATUS_STYLE.cancelled)[3];
+      return e.id ? "<a href='#/request/" + e.id + "' class='" + CARD + stripe + " p-4 flex flex-col gap-2 hover:shadow-md transition-shadow'>" + inner + "</a>"
+        : "<div class='" + CARD + stripe + " p-4 flex flex-col gap-2'>" + inner + "</div>";
     }
     $("#cal-prev", main).addEventListener("click", function () { S.cal.m--; if (S.cal.m < 0) { S.cal.m = 11; S.cal.y--; } load(); });
     $("#cal-next", main).addEventListener("click", function () { S.cal.m++; if (S.cal.m > 11) { S.cal.m = 0; S.cal.y++; } load(); });
@@ -637,7 +641,7 @@
     if (!rows.length) return empty(emptyText || "ไม่พบรายการ");
     return "<div class='flex flex-col gap-3'>" + rows.map(function (r) {
       var p = dparts(r.date);
-      return "<a href='#/request/" + r.id + "' class='" + CARD + " p-3 sm:p-4 flex gap-3 sm:gap-4 items-start hover:border-light-primary transition-colors'>" +
+      return "<a href='#/request/" + r.id + "' class='" + CARD + " border-l-4 " + (STATUS_STYLE[r.status] || STATUS_STYLE.cancelled)[3] + " p-3 sm:p-4 flex gap-3 sm:gap-4 items-start hover:shadow-md transition-shadow'>" +
         "<div class='w-14 sm:w-16 shrink-0 rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col items-center py-1.5'>" +
         "<span class='font-label text-label-sm text-light-primary'>" + (p ? TH_MON[p.m] : "") + "</span><span class='font-headline text-headline-md leading-none tabular-nums'>" + (p ? p.d : "") + "</span>" +
         "<span class='font-mono text-[11px] text-light-on-surface-variant'>" + (p ? p.y + 543 : "") + "</span></div>" +
