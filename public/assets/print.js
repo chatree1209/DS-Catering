@@ -28,13 +28,17 @@
     ".dl:before{content:'" + DOTS + "';position:absolute;left:0;right:0;top:.32em;overflow:hidden;white-space:nowrap;letter-spacing:1px}" +
     ".dl .v{position:relative;display:inline-block;padding-left:8px;background:transparent}" +
     ".dl.c{text-align:center}.dl.c .v{padding:0}" +
-    ".dl .sg{position:absolute;left:50%;bottom:.25em;transform:translateX(-50%);width:4.4cm;height:1.1cm;object-fit:contain;object-position:center bottom}" +
+    ".dl .sg{position:absolute;left:50%;bottom:.2em;transform:translateX(-50%);width:3.8cm;height:.95cm;object-fit:contain;object-position:center bottom}" +
     ".ind{padding-left:2.2cm}.ind2{padding-left:3.6cm}" +
-    ".cb{display:inline-block;position:relative;width:.62em;height:.62em;border:1px solid #000;margin:0 6px 0 4px;vertical-align:baseline;flex:0 0 auto}" +
-    ".cb.on:after{content:'';position:absolute;left:50%;top:40%;width:.24em;height:.46em;border:solid #000;border-width:0 .14em .14em 0;transform:translate(-50%,-50%) rotate(45deg)}" +
+    ".cb{display:inline-block;position:relative;width:.62em;height:.62em;border:1px solid #000;margin:0 9px 0 4px;vertical-align:baseline;flex:0 0 auto}" +
+    // เครื่องหมายถูกตัวหนา ใหญ่กว่ากล่องและยื่นออกมุมขวาบน มองเห็นชัดเมื่อพิมพ์
+    ".cb .ck{position:absolute;left:.06em;bottom:.02em;width:.86em;height:.86em;overflow:visible}" +
     ".opt{display:inline-flex;align-items:baseline;min-width:4.6cm}" +
     ".hr{border-top:1px solid #000;margin:6px 0 2px}" +
-    ".sig{margin-left:42%;width:58%;text-align:center;margin-top:.55cm}.sig .ln{justify-content:center}.sig .ln .dl{flex:0 0 auto}" +
+    ".sig{margin-left:42%;width:58%;text-align:center;margin-top:.6cm}.sig .ln{justify-content:center}.sig .ln .dl{flex:0 0 auto}" +
+    // 3 คอลัมน์ [ลงชื่อ | เส้นลายเซ็น/ชื่อ | ผู้ขออนุญาต] ให้ลายเซ็นอยู่กึ่งกลางเหนือชื่อ-นามสกุลพอดี
+    ".sig .g{display:grid;grid-template-columns:1fr 5.4cm 1fr;align-items:baseline;padding-top:.14em;white-space:nowrap}" +
+    ".sig .g .l{text-align:right}.sig .g .r{text-align:left}.sig .g .dl{display:block;margin:0 3px}" +
     ".sig .role{padding-top:.14em}.b{font-weight:bold}.mt{margin-top:.25cm}" +
     "#memo{transform-origin:top left}" +
     ".rp-head{text-align:center;margin-bottom:8px}.rp-head h3{margin:0;font-size:20pt}" +
@@ -45,12 +49,14 @@
     return "<span class='dl" + (center ? " c" : "") + "'" + (w ? " style='flex:0 0 " + w + "'" : "") + "><span class='v'>" + (v === "" || v == null ? "&#8203;" : esc(v)) + "</span></span>";
   }
   function dlSign(url, w) {
-    return "<span class='dl' style='flex:0 0 " + w + "'><span class='v'>&#8203;</span>" + (url ? "<img class='sg' src='" + esc(url) + "' alt=''>" : "") + "</span>";
+    return "<span class='dl'" + (w ? " style='flex:0 0 " + w + "'" : "") + "><span class='v'>&#8203;</span>" + (url ? "<img class='sg' src='" + esc(url) + "' alt=''>" : "") + "</span>";
   }
-  function cb(on) { return "<span class='cb" + (on ? " on" : "") + "'></span>"; }
+  var CHECK = "<svg class='ck' viewBox='0 0 24 24' aria-hidden='true'><path fill='#000' stroke='#000' stroke-width='1' stroke-linejoin='round' " +
+    "d='M1.6 13.6 L5.2 10.4 L9.4 14.6 C13.4 8.8 17.6 4.4 23.4 0.6 C18.8 5.8 14.8 12.2 11.8 20.2 C11.2 21.9 9.7 22.3 8.6 21.1 Z'/></svg>";
+  function cb(on) { return "<span class='cb" + (on ? " on" : "") + "'>" + (on ? CHECK : "") + "</span>"; }
   function sigBlock(o) {
-    var h = "<div class='sig'><div class='ln'>ลงชื่อ" + dlSign(o.sign, "5.4cm") + (o.suffix || "<span style='visibility:hidden'>ผู้ขออนุญาต</span>") + "</div>";
-    h += "<div class='ln'>(" + dl(o.name || "", "5.2cm", true) + ")</div>";
+    var h = "<div class='sig'><div class='g'><span class='l'>ลงชื่อ</span>" + dlSign(o.sign) + "<span class='r'>" + (o.suffix || "") + "</span></div>";
+    h += "<div class='g'><span class='l'>(</span>" + dl(o.name || "", "", true) + "<span class='r'>)</span></div>";
     if (o.role) h += "<div class='role'>" + esc(o.role) + "</div>";
     if (o.withDate) {
       var p = parts(o.at);
