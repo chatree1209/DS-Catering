@@ -95,6 +95,7 @@ async function route(c) {
     if (!b && m === "POST") return createRequest(c);
     if (b && !d && m === "GET") return getRequest(c, b);
     if (b && !d && m === "DELETE") return deleteRequest(c, b);
+    if (b && !d && m === "PUT") return editRequest(c, b);
     if (b && d === "office" && m === "POST") return officeAction(c, b);
     if (b && d === "deputy" && m === "POST") return deputyAction(c, b);
     if (b && d === "director" && m === "POST") return directorAction(c, b);
@@ -373,10 +374,8 @@ async function loadRequest(env, id) {
   return r;
 }
 
-async function createRequest(c) {
-  const d = await body(c);
-  if (str(d.website)) fail("ไม่สามารถส่งคำขอได้"); // honeypot กันบอท
-  const u = await sessionUser(c);
+// ตรวจและจัดรูปแบบข้อมูลคำขอ (ใช้ทั้งตอนยื่นคำขอและตอนเจ้าหน้าที่สำนักงานแก้ไข)
+function readRequestFields(d, u) {
   const v = {
     requester_name: str(d.requesterName, 150), position: str(d.position, 150), department: str(d.department, 150),
     phone: str(d.phone, 30), other_detail: str(d.otherDetail, 300), activity: str(d.activity, 500),
@@ -399,6 +398,16 @@ async function createRequest(c) {
   if (!validTime(v.time_start) || !validTime(v.time_end)) fail("กรุณาระบุเวลาเริ่มและเวลาสิ้นสุด");
   if (v.time_end < v.time_start) fail("เวลาสิ้นสุดต้องไม่น้อยกว่าเวลาเริ่ม");
   if (!v.location) fail("กรุณากรอกสถานที่");
+  v.types = types;
+  return v;
+}
+
+async function createRequest(c) {
+  const d = await body(c);
+  if (str(d.website)) fail("ไม่สามารถส่งคำขอได้"); // honeypot กันบอท
+  const u = await sessionUser(c);
+  const v = readRequestFields(d, u);
+  const types = v.types;
 
   let signKey = "";
   if (d.sign) {
@@ -500,6 +509,36 @@ async function officeAction(c, id) {
   if (result === "forward") notify(c, cfg, row, "📋 <b>เจ้าหน้าที่สำนักงานตรวจสอบแล้ว</b>", "รอรองผู้อำนวยการพิจารณา" + (note ? " • หมายเหตุ: " + note : ""));
   else notify(c, cfg, row, "↩️ <b>ส่งคืนผู้ขอ</b> (เจ้าหน้าที่สำนักงาน)", "เหตุผล: " + note);
   return outRequest(row);
+}
+
+// เจ้าหน้าที่สำนักงาน/ผู้ดูแลระบบ แก้ไขข้อมูลคำขอระหว่างรอตรวจสอบ (ก่อนเสนอรองผู้อำนวยการ)
+const EDIT_FIELDS = [
+  ["requester_name", "ชื่อ-นามสกุล"], ["position", "ตำแหน่ง"], ["department", "กลุ่ม/งาน"], ["phone", "เบอร์โทรศัพท์"], ["email", "อีเมล"],
+  ["types", "ประเภทที่ขอ"], ["other_detail", "รายละเอียด อื่นๆ"], ["activity", "กิจกรรม"], ["teachers", "จำนวนครู"], ["students", "จำนวนนักเรียน"],
+  ["use_date", "วันที่"], ["time_start", "เวลาเริ่ม"], ["time_end", "เวลาสิ้นสุด"], ["location", "สถานที่"], ["note", "หมายเหตุ"]
+];
+async function editRequest(c, id) {
+  const u = await requireUser(c, MANAGERS);
+  const d = await body(c);
+  const r = await loadRequest(c.env, id);
+  if (r.status !== "pending_office") fail("แก้ไขได้เฉพาะคำขอที่รอเจ้าหน้าที่สำนักงานตรวจสอบเท่านั้น");
+  const rev = safeJson(r.history, []).length; // ทุกการแก้ไข/พิจารณาจะเพิ่มประวัติ 1 รายการ ใช้เป็นเลขรุ่นของคำขอ
+  if (d.rev != null && Number(d.rev) !== rev) fail("คำขอนี้ถูกแก้ไขโดยผู้อื่นระหว่างที่คุณกำลังแก้ไข กรุณาเปิดหน้าใหม่แล้วแก้ไขอีกครั้ง");
+  const v = readRequestFields(d, null);
+  const reason = str(d.editReason, 300);
+  const nv = Object.assign({}, v, { types: JSON.stringify(v.types) });
+  const changed = EDIT_FIELDS.filter((f) => String(nv[f[0]] == null ? "" : nv[f[0]]) !== String(r[f[0]] == null ? "" : r[f[0]]));
+  if (!changed.length) fail("ไม่มีข้อมูลที่เปลี่ยนแปลง");
+  const h = safeJson(r.history, []);
+  const what = "แก้ไข: " + changed.map((f) => f[1]).join(", ");
+  h.push({ at: nowText(), by: fullName(u) + " (" + ROLE_NAMES[u.role] + ")", action: "แก้ไขข้อมูลคำขอ", note: (what + (reason ? " • เหตุผล: " + reason : "")).slice(0, 500) });
+  const t = nowText();
+  const res = await c.env.DB.prepare(
+    "UPDATE requests SET requester_name = ?, position = ?, department = ?, phone = ?, email = ?, types = ?, other_detail = ?, activity = ?, teachers = ?, students = ?, use_date = ?, time_start = ?, time_end = ?, location = ?, note = ?, history = ?, updated_at = ? WHERE id = ? AND status = 'pending_office' AND json_array_length(history) = ?"
+  ).bind(v.requester_name, v.position, v.department, v.phone, v.email, nv.types, v.other_detail, v.activity, v.teachers, v.students, v.use_date,
+    v.time_start, v.time_end, v.location, v.note, JSON.stringify(h), t, id, rev).run();
+  if (!res.meta || res.meta.changes === 0) fail("คำขอนี้ถูกแก้ไขหรือดำเนินการไปแล้ว กรุณารีเฟรชหน้าแล้วลองใหม่");
+  return outRequest(await loadRequest(c.env, id));
 }
 
 async function deputyAction(c, id) {

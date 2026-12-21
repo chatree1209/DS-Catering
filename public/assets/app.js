@@ -312,7 +312,7 @@
     return user() ? "calendar" : "login";
   }
   var VIEWS = {};
-  var NEED = { my: 1, approvals: ["office", "deputy", "director"], tasks: ["staff"], all: ["admin", "office", "deputy", "director", "staff"], report: ["admin", "office", "deputy", "director", "staff"], users: ["admin", "office"], settings: ["admin"], profile: 1 };
+  var NEED = { edit: ["admin", "office"], my: 1, approvals: ["office", "deputy", "director"], tasks: ["staff"], all: ["admin", "office", "deputy", "director", "staff"], report: ["admin", "office", "deputy", "director", "staff"], users: ["admin", "office"], settings: ["admin"], profile: 1 };
   function render() {
     var r = parseHash();
     if (S.boot.needsSetup && r.name !== "setup") return go("setup");
@@ -483,51 +483,66 @@
 
   /* ---------- view: new request ---------- */
   var OTHER_LOC = "__other__";
+  VIEWS.edit = function (r) {
+    var main = shell("", "<div class='py-16 text-center text-light-on-surface-variant'>" + icon("progress_activity", "spin") + " กำลังโหลด...</div>");
+    api("requests/" + encodeURIComponent(r.arg)).then(function (req) {
+      if (req.status !== "pending_office") { toast("แก้ไขได้เฉพาะคำขอที่รอเจ้าหน้าที่สำนักงานตรวจสอบ", "warn"); return go("request/" + req.id); }
+      VIEWS["new"]({ q: new URLSearchParams(), edit: req });
+    }).catch(function (e) { main.innerHTML = empty(e.message, "error"); });
+  };
   VIEWS["new"] = function (r) {
-    var u = user(), b = S.boot, date = r.q.get("date") || "";
+    var E = r.edit || null;
+    var u = user(), b = S.boot, date = E ? E.date : (r.q.get("date") || "");
+    var P = E ? { name: E.requesterName, position: E.position, department: E.department, phone: E.phone, email: E.email }
+      : { name: u ? u.fullName : "", position: u ? u.position : "", department: u ? u.department : "", phone: u ? u.phone : "", email: u ? u.email : "" };
     var deps = b.departments.slice();
-    if (u && u.department && deps.indexOf(u.department) < 0) deps.push(u.department);
+    if (P.department && deps.indexOf(P.department) < 0) deps.push(P.department);
     var locs = (b.locations || []).slice();
-    var main = shell("new",
+    var locSel = E ? (locs.indexOf(E.location) > -1 ? E.location : OTHER_LOC) : "";
+    var main = shell(E ? "" : "new", (E ? pageHead("แก้ไขคำขอเลขที่ " + E.reqNo, "แก้ไขข้อมูลที่ผู้ขอกรอกผิดหรือต้องปรับเปลี่ยน ก่อนเสนอรองผู้อำนวยการ • ลายมือชื่อผู้ขอยังคงเดิม และระบบจะบันทึกการแก้ไขไว้ในประวัติ",
+        "<a href='#/request/" + E.id + "' class='" + BTN2 + "'>" + icon("arrow_back") + "กลับไปหน้าคำขอ</a>") :
       pageHead("แบบฟอร์มขอความอนุเคราะห์อาหารว่าง และอาหารกลางวัน", "กรอกข้อมูลให้ครบถ้วน ระบบจะส่งเรื่องให้รองผู้อำนวยการกลุ่มบริหารทั่วไปและผู้อำนวยการพิจารณา",
-        u ? "" : "<span class='inline-flex items-center gap-1 px-3 py-1 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm'>" + icon("person_off", "!text-[16px]") + "ผู้ใช้ทั่วไป (ไม่ต้องล็อกอิน)</span>") +
+        u ? "" : "<span class='inline-flex items-center gap-1 px-3 py-1 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm'>" + icon("person_off", "!text-[16px]") + "ผู้ใช้ทั่วไป (ไม่ต้องล็อกอิน)</span>")) +
       "<form id='req-form' class='flex flex-col gap-6' novalidate>" +
       section("person_edit", "1. ข้อมูลผู้ขอความอนุเคราะห์",
         "<div class='grid grid-cols-1 md:grid-cols-2 gap-5'>" +
-        field("ชื่อ-นามสกุล" + REQ, input("requesterName", u ? u.fullName : "", "required placeholder='เช่น นางสาวสมฤดี ใจดี'")) +
-        field("ตำแหน่ง" + REQ, input("position", u ? u.position : "", "required placeholder='เช่น ครู ชำนาญการ'")) +
-        field("กลุ่ม / งาน / กลุ่มสาระการเรียนรู้" + REQ, select("department", [["", "-- เลือกกลุ่ม / งาน / กลุ่มสาระการเรียนรู้ --"]].concat(deps), u ? u.department : "", "required")) +
-        field("เบอร์โทรศัพท์ (ถ้ามี)", input("phone", u ? u.phone : "", "inputmode='tel' placeholder='08x-xxx-xxxx'")) +
-        (cfg().emailEnabled === "true" ? field("อีเมลสำหรับรับแจ้งผลการอนุมัติ (ถ้ามี)", input("email", u ? u.email : "", "type='email' inputmode='email' autocomplete='email' autocapitalize='none' placeholder='name@example.com'") +
+        field("ชื่อ-นามสกุล" + REQ, input("requesterName", P.name, "required placeholder='เช่น นางสาวสมฤดี ใจดี'")) +
+        field("ตำแหน่ง" + REQ, input("position", P.position, "required placeholder='เช่น ครู ชำนาญการ'")) +
+        field("กลุ่ม / งาน / กลุ่มสาระการเรียนรู้" + REQ, select("department", [["", "-- เลือกกลุ่ม / งาน / กลุ่มสาระการเรียนรู้ --"]].concat(deps), P.department, "required")) +
+        field("เบอร์โทรศัพท์ (ถ้ามี)", input("phone", P.phone, "inputmode='tel' placeholder='08x-xxx-xxxx'")) +
+        (cfg().emailEnabled === "true" || (E && E.email) ? field("อีเมลสำหรับรับแจ้งผลการอนุมัติ (ถ้ามี)", input("email", P.email, "type='email' inputmode='email' autocomplete='email' autocapitalize='none' placeholder='name@example.com'") +
           "<span class='font-body text-label-sm text-light-on-surface-variant'>ระบบจะส่งอีเมลแจ้งเมื่อผู้อำนวยการอนุมัติคำขอแล้ว</span>", "md:col-span-2") : "") + "</div>") +
       section("lunch_dining", "2. รายละเอียดการขอความอนุเคราะห์และกิจกรรม",
         "<fieldset class='flex flex-col gap-2'><legend class='font-label text-label-lg mb-2'>ขอความอนุเคราะห์ (เลือกได้มากกว่า 1 รายการ)" + REQ + "</legend>" +
         "<div class='grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2'>" + b.types.map(function (t, i) {
           return "<label class='inline-flex items-center gap-2 px-3 py-2.5 rounded border border-light-outline-variant bg-light-surface-container-lowest hover:bg-light-surface-container-low cursor-pointer has-[:checked]:border-light-primary has-[:checked]:bg-light-surface-variant/40'>" +
-            "<input type='checkbox' name='types' value='" + esc(t) + "'" + (i === 0 ? " checked" : "") + " class='w-5 h-5 rounded-sm border-light-outline text-light-primary focus:ring-light-primary'><span class='font-body text-body-md'>" + esc(t) + "</span></label>";
-        }).join("") + "</div><div id='other-wrap' class='hidden pt-1'>" + input("otherDetail", "", "placeholder='โปรดระบุรายละเอียด อื่นๆ'") + "</div></fieldset>" +
-        field("ในกิจกรรม" + REQ, "<textarea name='activity' rows='2' required class='" + INPUT + "' placeholder='เช่น โครงการอบรมเชิงปฏิบัติการพัฒนาหลักสูตรสถานศึกษา'></textarea>") +
+            "<input type='checkbox' name='types' value='" + esc(t) + "'" + ((E ? E.types.indexOf(t) > -1 : i === 0) ? " checked" : "") + " class='w-5 h-5 rounded-sm border-light-outline text-light-primary focus:ring-light-primary'><span class='font-body text-body-md'>" + esc(t) + "</span></label>";
+        }).join("") + "</div><div id='other-wrap' class='" + (E && E.types.indexOf("อื่นๆ") > -1 ? "" : "hidden ") + "pt-1'>" + input("otherDetail", E ? E.otherDetail : "", "placeholder='โปรดระบุรายละเอียด อื่นๆ'") + "</div></fieldset>" +
+        field("ในกิจกรรม" + REQ, "<textarea name='activity' rows='2' required class='" + INPUT + "' placeholder='เช่น โครงการอบรมเชิงปฏิบัติการพัฒนาหลักสูตรสถานศึกษา'>" + (E ? esc(E.activity) : "") + "</textarea>") +
         "<div class='grid grid-cols-3 gap-3 p-3 sm:p-4 rounded bg-light-surface-container-low border border-light-outline-variant'>" +
-        field("สำหรับครู (คน)", input("teachers", "0", "type='number' min='0' inputmode='numeric'")) +
-        field("นักเรียน (คน)", input("students", "0", "type='number' min='0' inputmode='numeric'")) +
-        "<div class='flex flex-col gap-1'><span class='font-label text-label-lg'>รวมทั้งสิ้น</span><div class='min-h-[44px] px-3 rounded bg-light-surface-variant border border-light-outline-variant flex items-center justify-between'><span id='total' class='font-mono text-headline-md tabular-nums'>0</span><span class='font-label text-label-sm text-light-on-surface-variant'>คน</span></div></div></div>" +
+        field("สำหรับครู (คน)", input("teachers", E ? String(E.teachers) : "0", "type='number' min='0' inputmode='numeric'")) +
+        field("นักเรียน (คน)", input("students", E ? String(E.students) : "0", "type='number' min='0' inputmode='numeric'")) +
+        "<div class='flex flex-col gap-1'><span class='font-label text-label-lg'>รวมทั้งสิ้น</span><div class='min-h-[44px] px-3 rounded bg-light-surface-variant border border-light-outline-variant flex items-center justify-between'><span id='total' class='font-mono text-headline-md tabular-nums'>" + (E ? E.teachers + E.students : 0) + "</span><span class='font-label text-label-sm text-light-on-surface-variant'>คน</span></div></div></div>" +
         "<div class='grid grid-cols-1 sm:grid-cols-3 gap-4'>" +
-        field("ต้องการใช้ในวันที่" + REQ, input("date", date, "type='date' required min='" + todayIso() + "'")) +
-        field("เวลาเริ่ม" + REQ, input("timeStart", "09:00", "type='time' required")) +
-        field("ถึงเวลา" + REQ, input("timeEnd", "12:00", "type='time' required")) + "</div>" +
+        field("ต้องการใช้ในวันที่" + REQ, input("date", date, "type='date' required" + (E ? "" : " min='" + todayIso() + "'"))) +
+        field("เวลาเริ่ม" + REQ, input("timeStart", E ? E.timeStart : "09:00", "type='time' required")) +
+        field("ถึงเวลา" + REQ, input("timeEnd", E ? E.timeEnd : "12:00", "type='time' required")) + "</div>" +
         "<div class='grid grid-cols-1 md:grid-cols-2 gap-4'>" +
-        (locs.length ? field("สถานที่" + REQ, select("locationSel", [["", "-- เลือกสถานที่ --"]].concat(locs, [[OTHER_LOC, "อื่นๆ (ระบุเอง)"]]), "", "required")) : "") +
-        "<div id='loc-other' class='" + (locs.length ? "hidden" : "") + "'>" +
-        field(locs.length ? "ระบุสถานที่" + REQ : "สถานที่" + REQ, input("locationOther", "", "placeholder='เช่น ห้องประชุมราชพฤกษ์'")) + "</div></div>" +
-        field("หมายเหตุเพิ่มเติม (ถ้ามี)", input("note", "", "placeholder='เช่น ขอเป็นอาหารมังสวิรัติ 5 ชุด'")) +
+        (locs.length ? field("สถานที่" + REQ, select("locationSel", [["", "-- เลือกสถานที่ --"]].concat(locs, [[OTHER_LOC, "อื่นๆ (ระบุเอง)"]]), locSel, "required")) : "") +
+        "<div id='loc-other' class='" + (locs.length && locSel !== OTHER_LOC ? "hidden" : "") + "'>" +
+        field(locs.length ? "ระบุสถานที่" + REQ : "สถานที่" + REQ, input("locationOther", E && (locSel === OTHER_LOC || !locs.length) ? E.location : "", "placeholder='เช่น ห้องประชุมราชพฤกษ์'")) + "</div></div>" +
+        field("หมายเหตุเพิ่มเติม (ถ้ามี)", input("note", E ? E.note : "", "placeholder='เช่น ขอเป็นอาหารมังสวิรัติ 5 ชุด'")) +
         "<input name='website' tabindex='-1' autocomplete='off' class='hidden' aria-hidden='true'>") +
+      (E ? section("edit_note", "3. เหตุผลการแก้ไข", field("เหตุผล / สิ่งที่แก้ไข (ถ้ามี)", "<textarea name='editReason' rows='2' class='" + INPUT + "' placeholder='เช่น ผู้ขอแจ้งเปลี่ยนจำนวนนักเรียนเป็น 40 คน'></textarea>") +
+        "<p class='font-body text-label-sm text-light-on-surface-variant'>ระบบจะบันทึกชื่อผู้แก้ไข เวลา และรายการที่เปลี่ยนไว้ในประวัติของคำขอ • ลายมือชื่อผู้ขอใช้ของเดิม</p>") :
       section("draw", "3. ลงลายมือชื่อผู้ขออนุญาต", signPadHtml("req-sign") +
-        (u ? "<label class='inline-flex items-center gap-2 font-body text-body-md'><input type='checkbox' id='save-sign' checked class='w-5 h-5 rounded-sm border-light-outline text-light-primary'>บันทึกลายเซ็นนี้ไว้ในโปรไฟล์ของฉัน (เมื่อวาดใหม่)</label>" : "")) +
+        (u ? "<label class='inline-flex items-center gap-2 font-body text-body-md'><input type='checkbox' id='save-sign' checked class='w-5 h-5 rounded-sm border-light-outline text-light-primary'>บันทึกลายเซ็นนี้ไว้ในโปรไฟล์ของฉัน (เมื่อวาดใหม่)</label>" : ""))) +
       "<div class='flex flex-wrap items-center justify-between gap-3'>" +
       "<button type='button' id='preview-btn' class='" + BTN2 + "'>" + icon("print") + "ดูตัวอย่างบันทึกข้อความ</button>" +
-      "<button type='submit' class='" + BTN1 + " min-h-[48px] px-8'>" + icon("send") + "ส่งคำขออนุเคราะห์</button></div></form>");
+      (E ? "<button type='submit' class='" + BTN1 + " min-h-[48px] px-8'>" + icon("save") + "บันทึกการแก้ไข</button>"
+        : "<button type='submit' class='" + BTN1 + " min-h-[48px] px-8'>" + icon("send") + "ส่งคำขออนุเคราะห์</button>") + "</div></form>");
     var form = $("#req-form", main);
-    var pad = signPad($("#req-sign", main), u && u.signatureUrl);
+    var pad = E ? null : signPad($("#req-sign", main), u && u.signatureUrl);
     var calc = function () { $("#total", main).textContent = (Math.max(0, +form.teachers.value || 0) + Math.max(0, +form.students.value || 0)); };
     form.teachers.addEventListener("input", calc); form.students.addEventListener("input", calc);
     if (form.locationSel) form.locationSel.addEventListener("change", function () {
@@ -563,17 +578,25 @@
     }
     $("#preview-btn", main).addEventListener("click", function () {
       var d = collect();
-      var sg = pad.value();
+      var sg = E ? E.requesterSign : pad.value();
       window.printMemo({
-        reqNo: "", createdAt: todayIso(), requesterName: d.requesterName, position: d.position, department: d.department, types: d.types,
+        reqNo: E ? E.reqNo : "", createdAt: E ? E.createdAt : todayIso(), requesterName: d.requesterName, position: d.position, department: d.department, types: d.types,
         otherDetail: d.otherDetail, activity: d.activity, note: d.note, teachers: d.teachers, students: d.students, total: d.teachers + d.students,
-        date: d.date, timeStart: d.timeStart, timeEnd: d.timeEnd, location: d.location, requesterSign: sg || (pad.hasExisting() ? u.signatureUrl : "")
+        date: d.date, timeStart: d.timeStart, timeEnd: d.timeEnd, location: d.location, requesterSign: sg || (pad && pad.hasExisting() ? u.signatureUrl : "")
       }, cfg(), S.boot.staff);
     });
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       var d = collect();
       if (!check(d)) return;
+      if (E) {
+        delete d.website; d.rev = E.history.length;
+        confirmBox("ยืนยันการแก้ไขคำขอ", "เลขที่ " + E.reqNo + "\nกิจกรรม: " + d.activity + "\nวันที่ " + thDate(d.date) + " เวลา " + d.timeStart + " - " + d.timeEnd + " น.\nจำนวน " + (d.teachers + d.students) + " คน", "บันทึกการแก้ไข").then(function (ok) {
+          if (!ok) return;
+          run(api("requests/" + encodeURIComponent(E.id), { method: "PUT", body: d }), "บันทึกการแก้ไขเรียบร้อย").then(function () { go("request/" + E.id); }).catch(function () {});
+        });
+        return;
+      }
       if (pad.isEmpty()) { toast("กรุณาลงลายมือชื่อผู้ขอ", "warn"); return; }
       d.sign = pad.value();
       d.saveSign = !!(u && $("#save-sign", main) && $("#save-sign", main).checked);
@@ -720,7 +743,8 @@
       "<a href='javascript:history.back()' class='inline-flex items-center gap-1 font-label text-label-lg text-light-primary self-start'>" + icon("arrow_back", "!text-[18px]") + "ย้อนกลับ</a>" +
       "<h1 class='font-headline text-display-lg-mobile md:text-headline-lg'>" + esc(r.activity) + "</h1>" +
       "<div class='flex flex-wrap items-center gap-2'>" + badge(r.status) + "<span class='font-mono text-label-sm text-light-on-surface-variant'>เลขที่ " + esc(r.reqNo) + " • ยื่นเมื่อ " + thDateTime(r.createdAt) + "</span></div></div>" +
-      "<div class='flex flex-wrap gap-2'><button type='button' id='print' class='" + BTN2 + "'>" + icon("print") + "พิมพ์บันทึกข้อความ (PDF)</button></div></div>";
+      "<div class='flex flex-wrap gap-2'>" + (isManager(rl) && r.status === "pending_office" ? "<a href='#/edit/" + r.id + "' class='" + BTN2 + "'>" + icon("edit") + "แก้ไขคำขอ</a>" : "") +
+      "<button type='button' id='print' class='" + BTN2 + "'>" + icon("print") + "พิมพ์บันทึกข้อความ (PDF)</button></div></div>";
     h += "<div class='grid grid-cols-1 lg:grid-cols-3 gap-6 items-start'><div class='lg:col-span-2 flex flex-col gap-6'>";
     h += section("person", "ข้อมูลผู้ขอ", "<dl class='grid grid-cols-1 sm:grid-cols-2 gap-4'>" +
       infoRow("ชื่อ-นามสกุล", esc(r.requesterName)) + infoRow("ตำแหน่ง", esc(r.position)) + infoRow("กลุ่ม/งาน/กลุ่มสาระการเรียนรู้", esc(r.department)) +
@@ -814,7 +838,8 @@
   function officePanel(act, r) {
     act.innerHTML = "<article class='rounded-md bg-light-surface-container-low border-2 border-light-secondary p-5 sm:p-8 flex flex-col gap-5'>" +
       "<header class='flex items-center gap-2 pb-2 border-b border-light-outline-variant'>" + icon("fact_check", "!text-[24px] text-light-secondary") + "<h2 class='font-headline text-headline-md'>ตรวจสอบคำขอ (เจ้าหน้าที่สำนักงาน)</h2></header>" +
-      "<p class='font-body text-body-md text-light-on-surface-variant'>ตรวจสอบชื่อผู้ขอ กิจกรรม วันเวลา สถานที่ และจำนวนคนให้ถูกต้อง ก่อนเสนอรองผู้อำนวยการกลุ่มบริหารทั่วไป หากข้อมูลไม่ถูกต้องให้ส่งคืนผู้ขอพร้อมเหตุผล</p>" +
+      "<p class='font-body text-body-md text-light-on-surface-variant'>ตรวจสอบชื่อผู้ขอ กิจกรรม วันเวลา สถานที่ และจำนวนคนให้ถูกต้อง ก่อนเสนอรองผู้อำนวยการกลุ่มบริหารทั่วไป หากข้อมูลผิดเล็กน้อยหรือผู้ขอแจ้งเปลี่ยนแปลง กด <b>แก้ไขคำขอ</b> ได้เลย หรือส่งคืนผู้ขอพร้อมเหตุผล</p>" +
+      "<a href='#/edit/" + r.id + "' class='" + BTN2 + " self-start'>" + icon("edit") + "แก้ไขคำขอก่อนเสนอ</a>" +
       "<form id='decide' class='flex flex-col gap-4'><div class='flex flex-wrap gap-3'>" + [["forward", "ตรวจสอบแล้ว เสนอรองผู้อำนวยการ", "text-success"], ["return", "ส่งคืนผู้ขอ (ข้อมูลไม่ถูกต้อง)", "text-light-error"]].map(function (o) {
         return "<label class='inline-flex items-center gap-2 px-4 py-3 rounded border border-light-outline-variant bg-light-surface-container-lowest cursor-pointer has-[:checked]:border-light-secondary has-[:checked]:ring-1 has-[:checked]:ring-light-secondary'>" +
           "<input type='radio' name='result' value='" + o[0] + "' class='w-5 h-5 border-light-outline " + o[2] + "'><span class='font-label text-label-lg'>" + o[1] + "</span></label>";
